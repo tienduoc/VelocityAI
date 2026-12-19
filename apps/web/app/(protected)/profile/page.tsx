@@ -149,7 +149,7 @@ function OrgRow({
           ) : null}
         </div>
         <p className="text-xs capitalize text-muted-foreground">
-          {membership.plan} plan · {membership.memberCount} members
+          {membership.memberCount} members
         </p>
       </div>
       {isSwitching ? (

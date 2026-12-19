@@ -42,7 +42,6 @@ export const config = {
     "/tasks/:path*",
     "/reviews/:path*",
     "/github/:path*",
-    "/billing/:path*",
     "/settings/:path*",
     "/search/:path*",
     "/profile/:path*",

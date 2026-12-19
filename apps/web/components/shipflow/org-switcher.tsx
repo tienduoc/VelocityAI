@@ -38,7 +38,7 @@ export function OrgSwitcher() {
       // Persist the new active org onto the server session.
       await authClient.organization.setActive({ organizationId });
       // Every org-scoped tRPC query (org.current, projects, features, tasks,
-      // reviews, billing, …) is now stale — router.refresh() alone only
+      // reviews, …) is now stale — router.refresh() alone only
       // re-renders server components and leaves the React Query cache untouched.
       // Invalidate everything so the whole app refetches against the new org.
       await utils.invalidate();

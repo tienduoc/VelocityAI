@@ -2,7 +2,6 @@ import { router } from "./trpc";
 
 import { approvalRouter } from "./routes/approval/route";
 import { assistantRouter } from "./routes/assistant/route";
-import { billingRouter } from "./routes/billing/route";
 import { featureRouter } from "./routes/feature/route";
 import { githubRouter } from "./routes/github/route";
 import { healthRouter } from "./routes/health/route";
@@ -20,7 +19,6 @@ import { taskRouter } from "./routes/task/route";
 export const serverRouter = router({
   approval: approvalRouter,
   assistant: assistantRouter,
-  billing: billingRouter,
   feature: featureRouter,
   github: githubRouter,
   health: healthRouter,
