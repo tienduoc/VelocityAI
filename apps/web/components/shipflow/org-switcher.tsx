@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronsUpDown, Building2, Plus, Loader2 } from "lucide-react";
+import { ChevronsUpDown, Building2, Loader2 } from "lucide-react";
 
 import { authClient } from "@/lib/auth-client";
 import { trpc } from "@/trpc/client";
@@ -10,7 +10,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -48,6 +47,22 @@ export function OrgSwitcher() {
     }
   }
 
+  // Small-team setup: everyone gets one workspace on first sign-in and new
+  // organizations can't be created from the UI. Show a plain label unless the
+  // user belongs to more than one org (e.g. they accepted an invite).
+  if (orgs.length <= 1) {
+    return (
+      <div className="flex w-full items-center gap-2 border border-border bg-foreground/2 px-3 py-2">
+        <div className="grid size-6 shrink-0 place-items-center bg-primary/15 text-primary">
+          <Building2 className="size-3.5" />
+        </div>
+        <span className="flex-1 truncate text-xs font-medium text-foreground">
+          {current?.name ?? "Workspace"}
+        </span>
+      </div>
+    );
+  }
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="flex w-full items-center gap-2 border border-border bg-foreground/2 px-3 py-2 text-left transition-colors hover:bg-foreground/6 focus:outline-none">
@@ -78,15 +93,6 @@ export function OrgSwitcher() {
           </DropdownMenuItem>
         ))}
 
-        {orgs.length > 0 && <DropdownMenuSeparator className="bg-border" />}
-
-        <DropdownMenuItem
-          onSelect={() => router.push("/settings")}
-          className="cursor-pointer text-sm text-muted-foreground"
-        >
-          <Plus className="mr-2 size-4" />
-          New organization
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

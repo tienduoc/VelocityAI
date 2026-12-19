@@ -1,41 +1,11 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "@repo/database";
-import { members, organizations, sessionsTable } from "@repo/database/schema";
+import { members, organizations } from "@repo/database/schema";
 
 import { orgProcedure, protectedProcedure, router } from "../../trpc";
 import { z } from "../../schema";
 
 export const orgRouter = router({
-  create: protectedProcedure
-    .input(
-      z.object({
-        name: z.string().min(1),
-        slug: z.string().min(1).regex(/^[a-z0-9-]+$/),
-      }),
-    )
-    .mutation(async ({ ctx, input }) => {
-      const id = crypto.randomUUID();
-      const [org] = await ctx.db
-        .insert(organizations)
-        .values({ id, name: input.name, slug: input.slug })
-        .returning();
-
-      await ctx.db.insert(members).values({
-        id: crypto.randomUUID(),
-        organizationId: id,
-        userId: ctx.session.user.id,
-        role: "owner",
-      });
-
-      // Make the new org active in the current session
-      await ctx.db
-        .update(sessionsTable)
-        .set({ activeOrganizationId: id })
-        .where(eq(sessionsTable.id, ctx.session.session.id));
-
-      return org;
-    }),
-
   list: protectedProcedure.query(({ ctx }) =>
     ctx.db
       .select({

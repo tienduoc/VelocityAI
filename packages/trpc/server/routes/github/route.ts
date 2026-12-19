@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, count, desc, eq, inArray, isNull } from "@repo/database";
+import { and, desc, eq, inArray, isNull } from "@repo/database";
 import {
   featureRequests,
   githubInstallations,

@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, count, eq } from "@repo/database";
+import { and, eq } from "@repo/database";
 import { projects } from "@repo/database/schema";
 
 import { orgProcedure, router } from "../../trpc";
