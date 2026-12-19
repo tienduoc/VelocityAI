@@ -126,7 +126,11 @@ function ChartTooltipContent({
     indicator?: "line" | "dot" | "dashed"
     nameKey?: string
     labelKey?: string
-  }) {
+    // recharts 3 hands payload and label only to content components
+    // (TooltipContentProps); <Tooltip>'s own props no longer carry them.
+  } & Partial<
+    Pick<RechartsPrimitive.TooltipContentProps, "payload" | "label">
+  >) {
   const { config } = useChart()
 
   const tooltipLabel = React.useMemo(() => {
@@ -189,7 +193,9 @@ function ChartTooltipContent({
 
             return (
               <div
-                key={item.dataKey}
+                // dataKey may be a function in recharts' types; React turns
+                // keys into strings anyway, so this renders the same keys.
+                key={item.dataKey?.toString()}
                 className={cn(
                   "[&>svg]:text-muted-foreground flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5",
                   indicator === "dot" && "items-center"
@@ -260,7 +266,10 @@ function ChartLegendContent({
   verticalAlign = "bottom",
   nameKey,
 }: React.ComponentProps<"div"> &
-  Pick<RechartsPrimitive.LegendProps, "payload" | "verticalAlign"> & {
+  Pick<
+    RechartsPrimitive.DefaultLegendContentProps,
+    "payload" | "verticalAlign"
+  > & {
     hideIcon?: boolean
     nameKey?: string
   }) {
