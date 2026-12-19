@@ -36,6 +36,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "~/components/ui/sheet";
+import { BACKGROUND_REFETCH_MS, hasRunningReview } from "~/lib/background-refresh";
 import { cn } from "~/lib/utils";
 import { trpc } from "~/trpc/client";
 
@@ -538,7 +539,12 @@ export default function ReviewsPage() {
         projectId: activeProjectId ?? undefined,
         status: filter === "all" ? undefined : filter,
       },
-      { enabled: ready && !isLoading },
+      {
+        enabled: ready && !isLoading,
+        refetchOnWindowFocus: "always",
+        refetchInterval: (query) =>
+          hasRunningReview(query.state.data) ? BACKGROUND_REFETCH_MS : false,
+      },
     );
 
   const visibleCycles = useMemo(() => {

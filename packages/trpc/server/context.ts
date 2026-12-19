@@ -1,7 +1,6 @@
 import { db, type Database } from "@repo/database";
 import type { PrdDocumentData } from "@repo/services/shipflow/prd-document";
 
-import type { PublishOrgEvent } from "./events";
 
 export type AuthSession = {
   session: {
@@ -132,7 +131,6 @@ export type CreateContextOptions = {
   sendInvite?: (input: SendInviteInput) => Promise<unknown>;
   sendPrdShare?: (input: SendPrdShareInput) => Promise<unknown>;
   sendVerificationCode?: (input: SendVerificationCodeInput) => Promise<unknown>;
-  publish?: PublishOrgEvent;
 };
 
 export type ContextValue = {
@@ -150,7 +148,6 @@ export type ContextValue = {
   sendInvite: (input: SendInviteInput) => Promise<unknown>;
   sendPrdShare: (input: SendPrdShareInput) => Promise<unknown>;
   sendVerificationCode: (input: SendVerificationCodeInput) => Promise<unknown>;
-  publish: PublishOrgEvent;
 };
 
 const noopEmit = () => Promise.resolve();
@@ -180,7 +177,6 @@ const noopAssistantChat = (): Promise<AssistantChatResult> =>
 const noopSendInvite = () => Promise.resolve();
 const noopSendPrdShare = () => Promise.resolve();
 const noopSendVerificationCode = () => Promise.resolve();
-const noopPublish: PublishOrgEvent = () => Promise.resolve();
 
 export function createContext(
   options: CreateContextOptions = {},
@@ -201,8 +197,5 @@ export function createContext(
     sendInvite: options.sendInvite ?? noopSendInvite,
     sendPrdShare: options.sendPrdShare ?? noopSendPrdShare,
     sendVerificationCode: options.sendVerificationCode ?? noopSendVerificationCode,
-    publish: options.publish ?? noopPublish,
   });
 }
-
-export type { OrgEvent } from "./events";

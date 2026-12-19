@@ -10,7 +10,6 @@ import {
 
 import { reviewPullRequestAgainstPrd } from "@/features/ai/qa-reviewer";
 import { getGithubApp } from "@/lib/github/app";
-import { publishOrgEvent } from "@/lib/realtime/server";
 
 function safeParseStringArray(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -164,20 +163,6 @@ async function persistReviewCycleOutcome(
         updatedAt: new Date(),
       })
       .where(eq(featureRequests.id, featureId));
-
-    const [feat] = await db
-      .select({ organizationId: featureRequests.organizationId })
-      .from(featureRequests)
-      .where(eq(featureRequests.id, featureId));
-
-    if (feat) {
-      await publishOrgEvent(feat.organizationId, {
-        type: "review.completed",
-        featureId,
-        verdict: review.status === "passed" ? "approved" : "changes requested",
-        complianceScore: review.complianceScore,
-      });
-    }
   }
 }
 
@@ -308,19 +293,10 @@ export async function runReviewForPullRequest(pullRequestId: string) {
     .returning();
 
   if (featureId) {
-    const [feat] = await db
+    await db
       .update(featureRequests)
       .set({ status: "in_review", updatedAt: new Date() })
-      .where(eq(featureRequests.id, featureId))
-      .returning({ organizationId: featureRequests.organizationId });
-
-    if (feat) {
-      await publishOrgEvent(feat.organizationId, {
-        type: "review.started",
-        featureId,
-        prNumber: pullRequest.number,
-      });
-    }
+      .where(eq(featureRequests.id, featureId));
   }
 
   let review: ReviewResult;

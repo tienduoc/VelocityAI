@@ -19,7 +19,6 @@ import {
 } from "~/components/ui/dropdown-menu";
 import { cn } from "~/lib/utils";
 import { trpc } from "~/trpc/client";
-import { useOrgRealtime } from "@/hooks/use-org-realtime";
 
 type Project = { id: string; name: string; slug: string; description: string | null };
 
@@ -44,9 +43,6 @@ const ALL_SCOPE = "__all__";
 export function ProjectProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const { data: org } = trpc.org.current.useQuery();
   const { data: projects = [], isLoading } = trpc.project.list.useQuery();
-
-  // Subscribe to the active org's realtime channel — keeps the whole team in sync
-  useOrgRealtime(org?.id);
 
   // Scope: `null` = "All projects" (org-wide). `ready` distinguishes "not yet
   // hydrated" (null + !ready) from an explicit org-wide scope (null + ready).
