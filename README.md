@@ -596,7 +596,7 @@ Config: `packages/database/drizzle.config.ts`.
 
 - **Node.js 26** (see `.node-version`; 22.18+ also works)
 - **pnpm 12** (`npm install -g pnpm@12.30.1` — Node 26 no longer ships corepack)
-- **Docker** (for local Postgres + Inngest) — or your own Postgres 15
+- **Docker** (for local Postgres + Inngest) — or your own Postgres 19
 - An **OpenAI API key** for AI features
 
 ### 1. Install dependencies
