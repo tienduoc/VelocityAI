@@ -33,7 +33,7 @@ import {
   type AppInstallation,
   type GithubRepo,
 } from "@/features/github/actions";
-import { refreshRepoContextAction } from "@/features/copilot/server/actions";
+import { refreshRepoContextAction } from "@/features/repo-context/actions";
 
 const FADE_UP: Variants = {
   hidden: { opacity: 0, y: 15 },

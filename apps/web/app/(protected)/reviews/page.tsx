@@ -10,6 +10,7 @@ import {
   Loader2,
   MoreVertical,
   Unlink2,
+  Wand2,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -365,6 +366,41 @@ function IssueCard({
   );
 }
 
+/**
+ * Builds the request the coding agent gets from "Fix with Agent": every open
+ * finding with its file, line and suggested fix. Replaces Copilot's old
+ * "fix review" mode.
+ */
+function buildAgentFixPrompt(
+  cycle: Pick<CycleDetail, "prNumber" | "repoFullName" | "issues">,
+): string {
+  const open = cycle.issues.filter((issue) => !issue.resolved);
+  const lines = open.map((issue, i) => {
+    const line = issue.lineNumber ? `:${issue.lineNumber}` : "";
+    const where = issue.filePath ? ` (${issue.filePath}${line})` : "";
+    return [
+      `${i + 1}. [${issue.severity.replaceAll("_", " ")}] ${issue.title}${where}`,
+      `   Problem: ${issue.description}`,
+      `   Suggested fix: ${issue.suggestion}`,
+    ].join("\n");
+  });
+  return [
+    `Fix the open AI review findings on ${cycle.repoFullName} PR #${cycle.prNumber}.`,
+    "Address each finding precisely and do not introduce unrelated changes.",
+    "",
+    ...lines,
+  ].join("\n");
+}
+
+function agentFixHref(cycle: CycleDetail): string {
+  const params = new URLSearchParams({
+    prompt: buildAgentFixPrompt(cycle),
+    repo: cycle.repositoryId,
+  });
+  if (cycle.featureId) params.set("feature", cycle.featureId);
+  return `/agent?${params.toString()}`;
+}
+
 function ReviewDrawer({
   cycleId,
   onOpenChange,
@@ -448,9 +484,20 @@ function ReviewDrawer({
 
               {/* Findings */}
               <section>
-                <h3 className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                  Findings ({cycle.issues.length})
-                </h3>
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <h3 className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    Findings ({cycle.issues.length})
+                  </h3>
+                  {cycle.issues.some((issue) => !issue.resolved) ? (
+                    <Link
+                      href={agentFixHref(cycle)}
+                      className="inline-flex items-center gap-1.5 border border-primary/40 bg-primary/10 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider text-primary transition-colors hover:bg-primary/15"
+                    >
+                      <Wand2 className="size-3" />
+                      Fix with Agent
+                    </Link>
+                  ) : null}
+                </div>
                 {cycle.issues.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     No findings — the PR satisfied the linked PRD.

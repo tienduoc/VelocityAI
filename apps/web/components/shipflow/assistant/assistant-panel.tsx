@@ -1,59 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
-import {
-  Check,
-  Copy,
-  GitBranch,
-  GitPullRequestArrow,
-  Loader2,
-  RefreshCw,
-  Sparkles,
-} from "lucide-react";
+import { GitBranch, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { useActiveProject } from "~/components/shipflow/project-context";
-import { cn } from "~/lib/utils";
 import { trpc } from "~/trpc/client";
 
 import {
-  generateImplementationAction,
   getRepoContextStatusAction,
-  openDraftPrAction,
   refreshRepoContextAction,
-} from "~/features/copilot/server/actions";
-import type { CopilotPlan } from "~/features/copilot/server/agent";
-
-type Mode = "build" | "fix" | "improve";
-
-const MODES: { value: Mode; label: string; hint: string }[] = [
-  { value: "build", label: "Build", hint: "Implement a new feature from a prompt or PRD" },
-  { value: "fix", label: "Fix review", hint: "Fix the latest review's open findings" },
-  { value: "improve", label: "Improve", hint: "Refactor / harden existing code" },
-];
+} from "~/features/repo-context/actions";
 
 type ContextStatus =
   | { indexed: true; fileCount: number; stack: string; updatedAt: string }
   | { indexed: false }
   | null;
-
-function CopyButton({ text }: Readonly<{ text: string }>) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      onClick={async () => {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
-      className="inline-flex items-center gap-1 border border-border px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
-    >
-      {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-      {copied ? "Copied" : "Copy"}
-    </button>
-  );
-}
 
 function NoRepoConnected() {
   return (
@@ -121,92 +84,6 @@ function RepoIndexStatusBar({
   );
 }
 
-function PlanResultView({
-  plan,
-  openingPr,
-  onOpenPr,
-}: Readonly<{
-  plan: CopilotPlan;
-  openingPr: boolean;
-  onOpenPr: () => void;
-}>) {
-  const fileLabel = plan.files.length === 1 ? "1 file proposed" : `${plan.files.length} files proposed`;
-
-  return (
-    <div className="space-y-3 border border-border bg-background/50 p-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-xs font-semibold text-foreground">{plan.title}</h3>
-          <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{fileLabel}</p>
-        </div>
-        <button
-          type="button"
-          onClick={onOpenPr}
-          disabled={openingPr || plan.files.length === 0}
-          className="inline-flex items-center gap-1.5 border border-border px-2.5 py-1 text-[11px] font-medium text-foreground transition-colors hover:border-foreground/30 disabled:opacity-50"
-        >
-          {openingPr ? (
-            <Loader2 className="size-3 animate-spin" />
-          ) : (
-            <GitPullRequestArrow className="size-3" />
-          )}
-          Open draft PR
-        </button>
-      </div>
-
-      <section>
-        <h4 className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          Plan
-        </h4>
-        <ol className="space-y-1">
-          {plan.plan.map((step, i) => (
-            <li key={step} className="flex gap-2 text-[11px] text-foreground/90">
-              <span className="font-mono text-[10px] text-primary">{i + 1}.</span>
-              {step}
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="space-y-2">
-        <h4 className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          Proposed changes
-        </h4>
-        {plan.files.map((file) => (
-          <div key={file.path} className="border border-border">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background/50 px-2.5 py-1.5">
-              <div className="min-w-0">
-                <span
-                  className={cn(
-                    "mr-2 font-mono text-[10px] uppercase tracking-wider",
-                    file.action === "create" ? "text-success" : "text-amber-500 dark:text-amber-400",
-                  )}
-                >
-                  {file.action}
-                </span>
-                <span className="font-mono text-[11px] text-foreground">{file.path}</span>
-              </div>
-              <CopyButton text={file.content} />
-            </div>
-            <pre className="max-h-64 overflow-auto px-2.5 py-2 font-mono text-[10px] leading-relaxed text-foreground/90">
-              {file.content}
-            </pre>
-          </div>
-        ))}
-      </section>
-
-      {plan.notes ? (
-        <section className="border-l-2 border-amber-400/40 bg-amber-400/5 px-2.5 py-1.5">
-          <h4 className="mb-1 font-mono text-[10px] uppercase tracking-wider text-amber-500 dark:text-amber-400">
-            Notes
-          </h4>
-          <p className="whitespace-pre-line text-[11px] text-foreground/80">{plan.notes}</p>
-        </section>
-      ) : null}
-    </div>
-  );
-}
-
 export function AssistantPanel({
   onGeneratingChange,
 }: Readonly<{
@@ -225,19 +102,15 @@ export function AssistantPanel({
 
   const [repoId, setRepoId] = useState<string>("");
   const [featureId, setFeatureId] = useState<string>("");
-  const [mode, setMode] = useState<Mode>("build");
   const [prompt, setPrompt] = useState("");
   const [status, setStatus] = useState<ContextStatus>(null);
-  const [plan, setPlan] = useState<CopilotPlan | null>(null);
 
   const [indexing, startIndexing] = useTransition();
-  const [generating, startGenerating] = useTransition();
-  const [openingPr, startOpeningPr] = useTransition();
 
-  // Surface the thinking state up to the launcher's animated face.
+  // Surface the indexing state up to the launcher's animated face.
   useEffect(() => {
-    onGeneratingChange?.(generating);
-  }, [generating, onGeneratingChange]);
+    onGeneratingChange?.(indexing);
+  }, [indexing, onGeneratingChange]);
 
   useEffect(() => {
     if (!repoId && repos.length > 0) setRepoId(repos[0]!.id);
@@ -264,46 +137,13 @@ export function AssistantPanel({
     });
   }
 
-  function generate() {
-    if (!repoId) {
-      toast.error("Select a repository.");
-      return;
-    }
-    setPlan(null);
-    startGenerating(async () => {
-      const result = await generateImplementationAction({
-        repositoryId: repoId,
-        prompt,
-        mode,
-        featureId: featureId || null,
-      });
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      setPlan(result.plan);
-    });
-  }
-
-  function openPr() {
-    if (!plan || !repoId) return;
-    startOpeningPr(async () => {
-      const planSteps = plan.plan.map((s, i) => `${i + 1}. ${s}`).join("\n");
-      const body = `${planSteps}\n\n${plan.notes}`;
-      const result = await openDraftPrAction({
-        repositoryId: repoId,
-        title: plan.title,
-        body,
-        files: plan.files.map((f) => ({ path: f.path, content: f.content })),
-      });
-      if (!result.ok) {
-        toast.error(result.error);
-        return;
-      }
-      toast.success(`Opened draft PR #${result.prNumber}`);
-      window.open(result.prUrl, "_blank");
-    });
-  }
+  // Code generation lives in the coding agent (/agent). This panel hands the
+  // request over with the repo and feature preselected.
+  const agentParams = new URLSearchParams();
+  if (prompt.trim()) agentParams.set("prompt", prompt.trim());
+  if (repoId) agentParams.set("repo", repoId);
+  if (featureId) agentParams.set("feature", featureId);
+  const agentHref = `/agent?${agentParams.toString()}`;
 
   const indexed = status?.indexed === true;
 
@@ -357,62 +197,30 @@ export function AssistantPanel({
         onIndexRepo={indexRepo}
       />
 
-      {/* Mode */}
-      <div className="flex flex-wrap gap-1.5">
-        {MODES.map((m) => (
-          <button
-            key={m.value}
-            type="button"
-            onClick={() => setMode(m.value)}
-            title={m.hint}
-            className={cn(
-              "border px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider transition-colors",
-              mode === m.value
-                ? "border-primary/40 bg-primary/10 text-primary"
-                : "border-border bg-background text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
-
       <textarea
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
         rows={3}
-        placeholder={
-          mode === "fix"
-            ? "Optionally add guidance — uses the linked feature's open review findings."
-            : "e.g. Add a rate-limit guard to the PRD generation endpoint (5/min per org)."
-        }
+        placeholder="e.g. Add a rate-limit guard to the PRD generation endpoint (5/min per org)."
         className="w-full resize-y border border-border bg-background px-2.5 py-2 text-xs text-foreground placeholder:text-muted-foreground/60 focus:border-foreground/30 focus:outline-none"
       />
 
       <div className="flex items-center justify-between gap-2">
         {!indexed && status !== null ? (
-          <p className="text-[11px] text-amber-500 dark:text-amber-400">Index the repo to enable generation.</p>
+          <p className="text-[11px] text-amber-500 dark:text-amber-400">
+            Index the repo so the agent has codebase context.
+          </p>
         ) : (
           <span />
         )}
-        <button
-          type="button"
-          onClick={generate}
-          disabled={generating || !indexed}
-          className="inline-flex items-center gap-2 bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-95 disabled:opacity-50"
+        <Link
+          href={agentHref}
+          className="inline-flex items-center gap-2 bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-95"
         >
-          {generating ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-          Generate
-        </button>
+          <Sparkles className="size-3.5" />
+          Open in Agent
+        </Link>
       </div>
-
-      {plan ? (
-        <PlanResultView
-          plan={plan}
-          openingPr={openingPr}
-          onOpenPr={openPr}
-        />
-      ) : null}
     </div>
   );
 }

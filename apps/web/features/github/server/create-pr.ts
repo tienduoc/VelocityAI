@@ -35,8 +35,7 @@ function friendlyGithubError(error: unknown): Error {
 /**
  * Commit a set of generated files as one commit on a branch (blob → tree →
  * commit → ref via the git data API) and open a pull request against the
- * repo's default branch. Shared by Copilot's draft PRs and the Agent's
- * "Raise PR" flow.
+ * repo's default branch. Used by the Agent's "Raise PR" flow.
  *
  * When `branchName` is given (e.g. a feature's canonical `feature/<slug>`
  * branch) and that branch already has an OPEN PR, the flow is incremental: the

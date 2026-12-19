@@ -40,7 +40,7 @@ import {
 import {
   getRepoAiSummaryAction,
   refreshRepoContextAction,
-} from "@/features/copilot/server/actions";
+} from "@/features/repo-context/actions";
 
 export type ConnectedRepo = {
   /** Our repository row id — needed for the AI repo summary (repo_context). */

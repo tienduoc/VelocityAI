@@ -3,7 +3,7 @@ import { db, eq } from "@repo/database";
 import { pullRequestsTable, repositories } from "@repo/database/schema";
 import { resolveAutoLinkFeatureId, resolveOrgIdForRepo } from "@repo/database/branch";
 import { inngest } from "@/features/inngest/client";
-import { refreshRepoContextIfStale } from "@/features/copilot/server/repo-context";
+import { refreshRepoContextIfStale } from "@/features/repo-context/repo-context";
 import { runReviewForPullRequest, shouldSkipAutoReview } from "@/features/github/review";
 
 const REVIEWABLE_ACTIONS = new Set(["opened", "synchronize", "reopened"]);
@@ -235,7 +235,7 @@ export async function POST(request: Request) {
   }
 
   // A merged PR changes the default branch — refresh the cached repo context so
-  // Copilot reasons over the latest code. Fire-and-forget; never block the webhook.
+  // the coding agent reasons over the latest code. Fire-and-forget; never block the webhook.
   await handleMergedPrRepoContext(event.repository.full_name, event.action, pr.merged_at);
 
   return Response.json({ received: true });
