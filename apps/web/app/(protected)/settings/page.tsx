@@ -1,7 +1,6 @@
 import Image from "next/image";
 
 import { getServerSession } from "@/features/auth/session";
-import { CreateOrgForm } from "~/components/shipflow/create-org-form";
 import { DeleteAccountSection } from "~/components/shipflow/delete-account-section";
 import { OrgSettingsForm } from "~/components/shipflow/org-settings-form";
 import { ProjectsSection } from "~/components/shipflow/projects-section";
@@ -53,13 +52,13 @@ export default async function SettingsPage() {
         {/* Projects */}
         <ProjectsSection />
 
-        {/* All orgs + create */}
+        {/* All orgs */}
         <div className="rounded-lg border border-foreground/10 bg-foreground/4.5 p-5">
           <h2 className="mb-4 text-sm font-semibold text-foreground">Your organizations</h2>
           {orgs.length === 0 ? (
-            <p className="mb-4 text-sm text-muted-foreground">No organizations yet.</p>
+            <p className="text-sm text-muted-foreground">No organizations yet.</p>
           ) : (
-            <div className="mb-4 divide-y divide-foreground/5">
+            <div className="divide-y divide-foreground/5">
               {orgs.map((org) => (
                 <div key={org.id} className="flex items-center justify-between py-3">
                   <span className="text-sm text-foreground">{org.name}</span>
@@ -68,7 +67,6 @@ export default async function SettingsPage() {
               ))}
             </div>
           )}
-          <CreateOrgForm />
         </div>
 
         {/* Danger zone — permanent account deletion */}

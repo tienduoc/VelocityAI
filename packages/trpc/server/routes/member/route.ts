@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, count, eq, inArray } from "@repo/database";
+import { and, eq, inArray } from "@repo/database";
 import { featureRequests, invitations, members, organizations, sessionsTable, tasks, usersTable } from "@repo/database/schema";
 import { MEMBER_ROLES, MEMBER_SPECIALTIES, type MemberRole } from "@repo/database/schema";
 
@@ -149,12 +149,6 @@ export const memberRouter = router({
           .set({ assignedTo: input.reassignToUserId ?? null, updatedAt: new Date() })
           .where(inArray(tasks.id, orgTasks.map((t) => t.id)));
       }
-
-      // Resolve the removed user's name before deleting for the broadcast
-      const [removedUser] = await ctx.db
-        .select({ name: usersTable.name })
-        .from(usersTable)
-        .where(eq(usersTable.id, target.userId));
 
       await ctx.db.delete(members).where(eq(members.id, input.memberId));
 

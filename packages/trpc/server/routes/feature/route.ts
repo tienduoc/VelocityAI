@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, count, desc, eq, getTableColumns, sql } from "@repo/database";
+import { and, asc, desc, eq, getTableColumns, sql } from "@repo/database";
 import {
   clarificationMessages,
   featureRequests,
