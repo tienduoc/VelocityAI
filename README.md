@@ -95,21 +95,21 @@ so they survive retries, timeouts, and redeploys.
 
 | Layer | Technology | Version |
 |-------|-----------|---------|
-| **Monorepo** | Turborepo + pnpm workspaces | turbo 2.7 / pnpm 9 |
-| **Framework** | Next.js (App Router) | 16.1 |
-| **UI runtime** | React | 19.2 |
-| **Language** | TypeScript | 5.9 |
-| **API** | tRPC (end-to-end type safety) | 11.8 |
+| **Monorepo** | Turborepo + pnpm workspaces | turbo 2.11 / pnpm 12 |
+| **Framework** | Next.js (App Router) | 16.5 |
+| **UI runtime** | React | 19.3 |
+| **Language** | TypeScript | 6.0 |
+| **API** | tRPC (end-to-end type safety) | 11.37 |
 | **ORM / DB** | Drizzle ORM + PostgreSQL 15 | drizzle 0.45 |
-| **Auth** | BetterAuth (+ organization plugin) | 1.6 |
-| **AI** | Vercel AI SDK + OpenAI | ai 6.0 |
-| **Workflows** | Inngest (durable functions) | 4.11 |
+| **Auth** | BetterAuth (+ organization plugin) | 1.7 |
+| **AI** | Vercel AI SDK + OpenAI | ai 7.1 |
+| **Workflows** | Inngest (durable functions) | 4.28 |
 | **GitHub** | Octokit GitHub App | octokit 5.0 |
 | **Billing** | Razorpay subscriptions | 2.9 |
 | **Real-time** | Pusher Channels | 5.3 |
 | **Email** | Resend | latest |
-| **Validation** | Zod | 4.3 |
-| **Styling** | Tailwind CSS 4 + shadcn/Radix UI primitives | 4.1 |
+| **Validation** | Zod | 4.6 |
+| **Styling** | Tailwind CSS 4 + shadcn/Radix UI primitives | 4.3 |
 | **Data fetching** | TanStack Query (via tRPC) | latest |
 | **Animation** | Framer Motion, Lenis, Embla, Recharts | latest |
 | **CI** | GitHub Actions | — |
@@ -739,6 +739,23 @@ pnpm test && pnpm check-types && pnpm lint && pnpm build
   keys for OpenAI, Inngest, the GitHub App, Razorpay, Pusher, and Resend.
 - Point the **GitHub App webhook** at `https://my-ai-code-reviewer.onrender.com/api/github/webhook` and the
   **Razorpay webhook** at `https://my-ai-code-reviewer.onrender.com/api/razorpay/webhook`.
+- **Render, after the Node 26 / pnpm 12 upgrade:**
+  - Render reads **Node 26** from `.node-version`.
+  - If Render's build image doesn't provide pnpm 12, set the build command to
+    `npm install -g pnpm@12.30.1 && pnpm install --frozen-lockfile && pnpm build`.
+  - Before you deploy, run these duplicate checks against the production database. Both must return `0`; if
+    either doesn't, clean up the duplicates first. Migration `0017` adds unique constraints on `device_code`.
+
+    ```sql
+    select count(*) from (select provider_id, account_id from account group by 1, 2 having count(*) > 1) d;
+    select (select count(*) from (select device_code from device_code group by 1 having count(*) > 1) a)
+         + (select count(*) from (select user_code from device_code group by 1 having count(*) > 1) b);
+    ```
+
+  - Then run `pnpm db:migrate` against production. It applies `0017` (unique `device_code` and `user_code`) and
+    `0018` (`invitation.created_at`). better-auth 1.7 checks the schema before it serves a request, so `/api/auth`
+    returns 500 until `0018` is in.
+  - Production stays on PostgreSQL 15; only the local Docker database moved to Postgres 19.
 
 ---
 
