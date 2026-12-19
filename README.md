@@ -594,8 +594,8 @@ Config: `packages/database/drizzle.config.ts`.
 
 ### Prerequisites
 
-- **Node.js ≥ 18** (CI uses Node 22)
-- **pnpm 9** (`corepack enable` recommended)
+- **Node.js 26** (see `.node-version`; 22.18+ also works)
+- **pnpm 12** (`npm install -g pnpm@12.30.1` — Node 26 no longer ships corepack)
 - **Docker** (for local Postgres + Inngest) — or your own Postgres 15
 - An **OpenAI API key** for AI features
 
@@ -722,7 +722,7 @@ Run from the repo root (Turborepo orchestrates each package):
   deterministic domain logic in `packages/services/shipflow/` (workflow, agents,
   code-review, billing, github) and helpers in `apps/web/features` & `lib`.
 - **GitHub Actions** (`.github/workflows/ci.yml`) runs on every PR and push to `main`:
-  installs with a frozen lockfile, then **tests → type-check → lint → build** on Node 22 / pnpm 9.
+  installs with a frozen lockfile, then **tests → type-check → lint → build** on Node 26 / pnpm 12.
 
 ```bash
 pnpm test && pnpm check-types && pnpm lint && pnpm build
