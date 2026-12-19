@@ -24,7 +24,7 @@
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
-    "concurrently": "^9.2.5",
+    "concurrently": "^10.1.0",
     "prettier": "^3.10.3",
     "turbo": "^2.11.17",
     "typescript": "6.0.3"
@@ -34,7 +34,7 @@
     "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
   },
   "dependencies": {
-    "@better-auth/infra": "^0.3.7",
+    "@better-auth/infra": "^0.4.36",
     "dotenv-cli": "^11.1.0"
   },
   "version": "0.0.1"

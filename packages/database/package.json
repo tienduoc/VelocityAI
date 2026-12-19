@@ -4,23 +4,22 @@
   "scripts": {
     "check-types": "tsc --noEmit",
     "test": "tsx --test \"models/**/*.test.ts\"",
-    "db:migrate": "dotenv -e ../../.env -- drizzle-kit migrate",
-    "db:generate": "dotenv -e ../../.env -- drizzle-kit generate",
-    "db:push": "dotenv -e ../../.env -- drizzle-kit push"
+    "db:migrate": "dotenv run -f ../../.env -- drizzle-kit migrate",
+    "db:generate": "dotenv run -f ../../.env -- drizzle-kit generate",
+    "db:push": "dotenv run -f ../../.env -- drizzle-kit push"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
-    "dotenv-cli": "^11.1.0",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.16",
     "typescript": "6.0.3"
   },
   "dependencies": {
     "@repo/services": "workspace:*",
-    "dotenv": "^17.4.2",
+    "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
