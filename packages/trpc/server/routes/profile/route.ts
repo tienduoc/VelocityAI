@@ -6,7 +6,6 @@ import {
   members,
   organizations,
   projects,
-  subscriptions,
   tasks,
   usersTable,
   verificationsTable,
@@ -327,18 +326,16 @@ export const profileRouter = router({
       return { verified: true };
     }),
 
-  // All organizations the current user belongs to, with their role + plan
+  // All organizations the current user belongs to, with their role
   memberships: protectedProcedure.query(async ({ ctx }) => {
     const rows = await ctx.db
       .select({
         orgId: organizations.id,
         orgName: organizations.name,
         role: members.role,
-        plan: subscriptions.plan,
       })
       .from(members)
       .innerJoin(organizations, eq(organizations.id, members.organizationId))
-      .leftJoin(subscriptions, eq(subscriptions.organizationId, organizations.id))
       .where(eq(members.userId, ctx.session.user.id));
 
     // Attach member count for each org
@@ -349,7 +346,7 @@ export const profileRouter = router({
           .from(members)
           .where(eq(members.organizationId, row.orgId));
         const memberCount = countResult[0]?.memberCount ?? 0;
-        return { ...row, plan: row.plan ?? "free", memberCount };
+        return { ...row, memberCount };
       }),
     );
 

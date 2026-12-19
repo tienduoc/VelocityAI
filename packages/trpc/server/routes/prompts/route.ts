@@ -14,7 +14,7 @@ import type { ContextValue } from "../../context";
 import { orgProcedure, router } from "../../trpc";
 import { z } from "../../schema";
 import { enforceRateLimit } from "../../rate-limit";
-import { computePromptQuota, logPromptGeneration } from "../../usage";
+import { logPromptGeneration } from "../../usage";
 
 // Normalize a tech-stack string into the cache key: trim, collapse internal
 // whitespace, lowercase. Applied identically on read and write so "Next.js" and
@@ -160,13 +160,6 @@ export const promptsRouter = router({
       return buildResult(ctx, feature, input.techStack);
     }),
 
-  quota: orgProcedure
-    .input(z.object({ featureId: z.string() }))
-    .query(async ({ ctx, input }) => {
-      await loadFeatureInOrg(ctx, input.featureId, ctx.org.id);
-      return computePromptQuota(ctx, ctx.org.id, input.featureId);
-    }),
-
   // One-shot prompt from a plain message — no feature/PRD required. Powers the
   // CLI's `VelocityAI prompt quick`. Rate-limited but not persisted.
   generateFromMessage: orgProcedure
@@ -246,11 +239,14 @@ export const promptsRouter = router({
         });
       }
 
-      // Plan-based quota: per-feature lifetime cap (2) + monthly org cap.
-      const quota = await computePromptQuota(ctx, ctx.org.id, feature.id);
-      if (!quota.canGenerate) {
-        throw new TRPCError({ code: "FORBIDDEN", message: quota.reason ?? "Prompt generation limit reached." });
-      }
+      // Plan quotas are gone; keep a fixed per-org rate limit so a shared
+      // server-side AI key can't be drained by repeated clicks.
+      enforceRateLimit({
+        key: `impl-prompts:${ctx.org.id}`,
+        limit: 20,
+        windowMs: 60 * 60 * 1000,
+        message: "Too many prompt generations in the last hour. Try again later.",
+      });
 
       const displayStack = input.techStack.trim();
       const normalized = normalizeStack(input.techStack);

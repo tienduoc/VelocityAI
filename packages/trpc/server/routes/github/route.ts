@@ -6,10 +6,8 @@ import {
   pullRequests,
   repositories,
   reviewCycles,
-  subscriptions,
 } from "@repo/database/schema";
 
-import { getPlanDetails, type BillingPlan } from "@repo/services/shipflow/billing";
 import {
   detachFeaturePrsAndCycles,
   getOrgFeature,
@@ -320,28 +318,6 @@ export const githubRouter = router({
           message:
             "This repository is already connected to a project. Disconnect it there first to move it.",
         });
-      }
-
-      // Enforce the plan's repository limit (-1 = unlimited). Derived live from
-      // the plan (single source of truth in billing) so limit changes apply to
-      // existing orgs immediately.
-      const [sub] = await ctx.db
-        .select({ plan: subscriptions.plan })
-        .from(subscriptions)
-        .where(eq(subscriptions.organizationId, ctx.org.id));
-      const repoLimit = getPlanDetails((sub?.plan ?? "free") as BillingPlan).repositoryLimit;
-
-      if (repoLimit !== -1) {
-        const [used] = await ctx.db
-          .select({ value: count() })
-          .from(repositories)
-          .where(eq(repositories.organizationId, ctx.org.id));
-        if ((used?.value ?? 0) >= repoLimit) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: `Your plan allows ${repoLimit} ${repoLimit === 1 ? "repository" : "repositories"}. Upgrade to connect more.`,
-          });
-        }
       }
 
       const [owner = "", name = input.fullName] = input.fullName.split("/");

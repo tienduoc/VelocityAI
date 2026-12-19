@@ -9,11 +9,8 @@ import {
 } from "@repo/database/schema";
 
 import { reviewPullRequestAgainstPrd } from "@/features/ai/qa-reviewer";
-import { consumeReviewCredit, resolveOrgIdForPullRequest, ReviewCreditError } from "@/features/billing/server/credits";
 import { getGithubApp } from "@/lib/github/app";
 import { publishOrgEvent } from "@/lib/realtime/server";
-
-export { ReviewCreditError };
 
 function safeParseStringArray(raw: string | null | undefined): string[] {
   if (!raw) return [];
@@ -282,15 +279,6 @@ export async function runReviewForPullRequest(pullRequestId: string) {
   }
 
   const featureId = pullRequest.featureId;
-
-  const organizationId = await resolveOrgIdForPullRequest({
-    featureId,
-    repositoryId: pullRequest.repositoryId,
-  });
-  if (organizationId) {
-    const allowed = await consumeReviewCredit(organizationId);
-    if (!allowed) throw new ReviewCreditError();
-  }
 
   const [prd] = featureId
     ? await db.select().from(prds).where(eq(prds.featureId, featureId))

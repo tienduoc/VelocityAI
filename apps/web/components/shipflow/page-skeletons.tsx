@@ -403,63 +403,6 @@ export function GithubPageSkeleton() {
   );
 }
 
-/** ───────────────────────── Billing ───────────────────────── */
-
-function UsageBarSkeleton() {
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <Bar className="h-3 w-28" />
-        <Bar className="h-3 w-14" />
-      </div>
-      <Bar className="h-1.5 w-full rounded-full" />
-    </div>
-  );
-}
-
-function PlanCardSkeleton() {
-  return (
-    <div className="flex flex-col rounded-lg border border-border bg-card p-5">
-      <Bar className="mb-1 h-4 w-16" />
-      <Bar className="mb-4 h-7 w-24" />
-      <div className="mb-5 space-y-2">
-        {skeletonKeys(5, "plan-feature").map((key) => (
-          <Bar key={key} className="h-3 w-3/4" />
-        ))}
-      </div>
-      <Bar className="mt-auto h-9 w-full" />
-    </div>
-  );
-}
-
-/** Full billing-page skeleton (header + usage card + plan grid). */
-export function BillingPageSkeleton() {
-  return (
-    <div className="space-y-6">
-      <PageHeaderSkeleton />
-      <div className="rounded-lg border border-border bg-card p-5">
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <div className="space-y-2">
-            <Bar className="h-4 w-28" />
-            <Bar className="h-3 w-52 max-w-full" />
-          </div>
-          <Bar className="h-6 w-16 rounded-full" />
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2">
-          {skeletonKeys(5, "usage-bar").map((key) => (
-            <UsageBarSkeleton key={key} />
-          ))}
-        </div>
-      </div>
-      <div className="grid gap-5 sm:grid-cols-3">
-        {skeletonKeys(3, "plan-card").map((key) => (
-          <PlanCardSkeleton key={key} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** ───────────────────────── Settings ───────────────────────── */
 
 function SettingsCardSkeleton({ lines = 2 }: Readonly<{ lines?: number }>) {

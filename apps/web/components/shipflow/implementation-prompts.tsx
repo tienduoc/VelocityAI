@@ -244,16 +244,12 @@ function PromptBody({
   record,
   selectedStack,
   generating,
-  quotaBlocked,
-  quotaReason,
   onGenerate,
 }: Readonly<{
   isLoading: boolean;
   record: { combinedPrompt: string } | null;
   selectedStack: string;
   generating: boolean;
-  quotaBlocked: boolean;
-  quotaReason?: string | null;
   onGenerate: () => void;
 }>) {
   if (isLoading) {
@@ -301,16 +297,12 @@ function PromptBody({
         <Button
           type="button"
           onClick={onGenerate}
-          disabled={generating || !selectedStack.trim() || quotaBlocked}
-          title={quotaBlocked ? quotaReason ?? undefined : undefined}
+          disabled={generating || !selectedStack.trim()}
           className="gap-2 bg-primary text-primary-foreground hover:bg-primary disabled:opacity-50"
         >
           {generating ? <Loader2 className="size-4 animate-spin" /> : <Wand2 className="size-4" />}
           Generate prompt
         </Button>
-        {quotaBlocked && quotaReason ? (
-          <p className="text-xs text-amber-600 dark:text-amber-300">{quotaReason}</p>
-        ) : null}
       </div>
     </div>
   );
@@ -332,8 +324,6 @@ export function ImplementationPromptsPanel({ featureId }: Readonly<{ featureId: 
     // tabs/views (the record is persisted server-side; don't serve a stale null).
     { staleTime: 0, refetchOnMount: true },
   );
-
-  const { data: quota } = trpc.prompts.quota.useQuery({ featureId }, { staleTime: 0 });
 
   // Tech-stack presets scoped to the feature's disciplines: a frontend-only
   // feature shows only frontend frameworks, a backend-only feature only server
@@ -375,7 +365,6 @@ export function ImplementationPromptsPanel({ featureId }: Readonly<{ featureId: 
     onSuccess: () => {
       setStaleDismissed(false);
       void utils.prompts.getByFeature.invalidate({ featureId });
-      void utils.prompts.quota.invalidate({ featureId });
     },
     onError: (error) => toast.error(error.message),
   });
@@ -383,16 +372,11 @@ export function ImplementationPromptsPanel({ featureId }: Readonly<{ featureId: 
   const record = data?.record ?? null;
   const stale = Boolean(data?.stale) && !staleDismissed;
   const generating = generate.isPending;
-  const quotaBlocked = Boolean(quota && !quota.canGenerate);
 
   function runGenerate() {
     const stack = selectedStack.trim();
     if (!stack) {
       toast.error("Choose or enter a tech stack first.");
-      return;
-    }
-    if (quotaBlocked) {
-      toast.error(quota?.reason ?? "Prompt generation limit reached.");
       return;
     }
     generate.mutate({ featureId, techStack: stack });
@@ -463,21 +447,11 @@ export function ImplementationPromptsPanel({ featureId }: Readonly<{ featureId: 
                 ? "The prompt is tailored to the selected stack and cached — switching to a generated stack is instant."
                 : "Generate a copy-paste-ready prompt for an AI coding agent."}
             </p>
-            {quota && (
-              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                {quota.featureUsed}/{quota.featureLimit} for this feature ·{" "}
-                {quota.periodLimit === -1
-                  ? "unlimited"
-                  : `${quota.periodUsed}/${quota.periodLimit}`}{" "}
-                this month ({quota.planLabel})
-              </p>
-            )}
           </div>
           <Button
             type="button"
             onClick={runGenerate}
-            disabled={generating || !selectedStack.trim() || quotaBlocked}
-            title={quotaBlocked ? quota?.reason ?? undefined : undefined}
+            disabled={generating || !selectedStack.trim()}
             className="shrink-0 gap-2 bg-primary text-primary-foreground hover:bg-primary disabled:opacity-50"
           >
             {generating ? (
@@ -489,17 +463,6 @@ export function ImplementationPromptsPanel({ featureId }: Readonly<{ featureId: 
           </Button>
         </div>
 
-        {quotaBlocked && (
-          <div className="flex items-center justify-between gap-3 border-l-2 border-amber-400/50 bg-amber-400/6 px-3 py-2">
-            <p className="text-xs text-amber-600 dark:text-amber-300">{quota?.reason}</p>
-            <a
-              href="/billing"
-              className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-primary underline-offset-2 hover:underline"
-            >
-              Upgrade →
-            </a>
-          </div>
-        )}
       </div>
 
       {stale && <StalePromptBanner onDismiss={() => setStaleDismissed(true)} />}
@@ -509,8 +472,6 @@ export function ImplementationPromptsPanel({ featureId }: Readonly<{ featureId: 
         record={record}
         selectedStack={selectedStack}
         generating={generating}
-        quotaBlocked={quotaBlocked}
-        quotaReason={quota?.reason}
         onGenerate={runGenerate}
       />
     </div>

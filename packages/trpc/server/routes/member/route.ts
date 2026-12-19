@@ -1,8 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { and, count, eq, inArray } from "@repo/database";
-import { featureRequests, invitations, members, organizations, sessionsTable, subscriptions, tasks, usersTable } from "@repo/database/schema";
+import { featureRequests, invitations, members, organizations, sessionsTable, tasks, usersTable } from "@repo/database/schema";
 import { MEMBER_ROLES, MEMBER_SPECIALTIES, type MemberRole } from "@repo/database/schema";
-import { getPlanDetails, type BillingPlan } from "@repo/services/shipflow/billing";
 
 import { adminProcedure, orgProcedure, protectedProcedure, publicProcedure, router } from "../../trpc";
 import { z } from "../../schema";
@@ -248,32 +247,6 @@ export const memberRouter = router({
       // Normalize the address so it matches the lowercased email an OAuth/email
       // sign-in will carry when the invitee accepts.
       const email = input.email.trim().toLowerCase();
-
-      // Enforce plan-based member limits (single source of truth in billing).
-      // `seatsIncluded: -1` means unlimited (e.g. the Scale plan).
-      const [subscription] = await ctx.db
-        .select({ plan: subscriptions.plan })
-        .from(subscriptions)
-        .where(eq(subscriptions.organizationId, ctx.org.id));
-
-      const plan = (subscription?.plan ?? "free") as BillingPlan;
-      const limit = getPlanDetails(plan).seatsIncluded;
-
-      if (limit !== -1) {
-        const countResult = await ctx.db
-          .select({ memberCount: count() })
-          .from(members)
-          .where(eq(members.organizationId, ctx.org.id));
-
-        const memberCount = countResult[0]?.memberCount ?? 0;
-
-        if (memberCount >= limit) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: `Your ${plan} plan allows up to ${limit} members. Upgrade to invite more.`,
-          });
-        }
-      }
 
       // Check if already a member
       const [existing] = await ctx.db

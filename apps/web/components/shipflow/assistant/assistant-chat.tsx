@@ -37,8 +37,6 @@ export function AssistantChat({
   const loadedRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const { data: quota } = trpc.assistant.quota.useQuery();
-
   const convQuery = trpc.assistant.getConversation.useQuery(
     { conversationId: activeConversationId ?? "" },
     { enabled: Boolean(activeConversationId), staleTime: 0 },
@@ -75,15 +73,9 @@ export function AssistantChat({
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, sending]);
 
-  const newChatBlocked = Boolean(quota && !quota.canChat && !activeConversationId);
-
   function submit(text: string) {
     const content = text.trim();
     if (!content || sending) return;
-    if (newChatBlocked) {
-      toast.error(quota?.reason ?? "Chat limit reached.");
-      return;
-    }
     setInput("");
     const userMsg: ChatMsg = { id: nextId(), role: "user", content };
     setMessages((prev) => [...prev, userMsg]);
@@ -102,7 +94,6 @@ export function AssistantChat({
             onConversationChange(res.conversationId);
           }
           void utils.assistant.listConversations.invalidate();
-          void utils.assistant.quota.invalidate();
           onThinkingChange(false);
         },
         onError: (error) => {
@@ -126,8 +117,8 @@ export function AssistantChat({
             <div className="space-y-1">
               <p className="text-base font-semibold text-foreground">Ask about your workspace</p>
               <p className="max-w-sm text-sm text-muted-foreground">
-                I can answer questions about your features, PRDs, tasks, reviews, repos, and
-                billing — grounded in this organization&apos;s data.
+                I can answer questions about your features, PRDs, tasks, reviews, and repos —
+                grounded in this organization&apos;s data.
               </p>
             </div>
             <div className="grid w-full max-w-md gap-2 sm:grid-cols-2">
@@ -136,7 +127,6 @@ export function AssistantChat({
                   key={s}
                   type="button"
                   onClick={() => submit(s)}
-                  disabled={newChatBlocked}
                   className="rounded-lg border border-border bg-foreground/3 px-3 py-2 text-left text-xs text-foreground/80 transition-colors hover:border-primary/40 hover:bg-primary/5 disabled:opacity-50"
                 >
                   {s}
@@ -176,17 +166,6 @@ export function AssistantChat({
 
       {/* Composer */}
       <div className="border-t border-border/60 px-1 pt-3">
-        {newChatBlocked ? (
-          <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-amber-400/40 bg-amber-400/6 px-3 py-2">
-            <p className="text-xs text-amber-600 dark:text-amber-300">{quota?.reason}</p>
-            <a
-              href="/billing"
-              className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-primary underline-offset-2 hover:underline"
-            >
-              Upgrade →
-            </a>
-          </div>
-        ) : null}
         <div className="flex items-end gap-2 rounded-2xl border border-border bg-background/60 p-2 backdrop-blur">
           <textarea
             value={input}
@@ -198,18 +177,17 @@ export function AssistantChat({
               }
             }}
             rows={1}
-            disabled={newChatBlocked}
-            placeholder={newChatBlocked ? "Monthly chat limit reached" : "Ask about your features, projects, tasks…"}
+            placeholder="Ask about your features, projects, tasks…"
             className="max-h-32 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none disabled:opacity-60"
           />
           <button
             type="button"
             onClick={() => submit(input)}
-            disabled={sending || !input.trim() || newChatBlocked}
+            disabled={sending || !input.trim()}
             aria-label="Send"
             className={cn(
               "grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground transition-opacity",
-              (sending || !input.trim() || newChatBlocked) && "opacity-50",
+              (sending || !input.trim()) && "opacity-50",
             )}
           >
             {sending ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
@@ -218,7 +196,6 @@ export function AssistantChat({
         <p className="mt-1.5 flex items-center justify-center gap-1 text-center text-[10px] text-muted-foreground">
           <Sparkles className="size-3" />
           VelocityAI assistant · answers grounded in your workspace
-          {quota && quota.limit !== -1 ? ` · ${quota.used}/${quota.limit} chats this month` : ""}
         </p>
       </div>
     </div>

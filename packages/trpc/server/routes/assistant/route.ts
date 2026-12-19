@@ -7,7 +7,6 @@ import {
   organizations,
   projects,
   repositories,
-  subscriptions,
   tasks,
 } from "@repo/database/schema";
 
@@ -15,7 +14,6 @@ import type { ContextValue } from "../../context";
 import { orgProcedure, router } from "../../trpc";
 import { z } from "../../schema";
 import { enforceRateLimit } from "../../rate-limit";
-import { computeChatQuota } from "../../usage";
 
 // Assemble a compact, bounded snapshot of the org's workspace for the model to
 // ground its answers in. Deliberately name-based (no raw IDs) and length-capped.
@@ -24,11 +22,6 @@ async function buildAssistantContext(ctx: ContextValue, orgId: string): Promise<
     .select({ name: organizations.name })
     .from(organizations)
     .where(eq(organizations.id, orgId));
-
-  const [sub] = await ctx.db
-    .select({ plan: subscriptions.plan })
-    .from(subscriptions)
-    .where(eq(subscriptions.organizationId, orgId));
 
   const projectRows = await ctx.db
     .select({ id: projects.id, name: projects.name, techStack: projects.techStack })
@@ -62,7 +55,7 @@ async function buildAssistantContext(ctx: ContextValue, orgId: string): Promise<
   const projectName = new Map(projectRows.map((p) => [p.id, p.name]));
 
   const lines: string[] = [];
-  lines.push(`Organization: ${org?.name ?? "Unknown"} (plan: ${sub?.plan ?? "free"})`);
+  lines.push(`Organization: ${org?.name ?? "Unknown"}`);
 
   const projectsSummary =
     projectRows.length > 0
@@ -120,8 +113,6 @@ function deriveTitle(content: string): string {
 }
 
 export const assistantRouter = router({
-  quota: orgProcedure.query(({ ctx }) => computeChatQuota(ctx, ctx.org.id)),
-
   listConversations: orgProcedure.query(({ ctx }) => {
     return ctx.db
       .select({
@@ -206,11 +197,6 @@ export const assistantRouter = router({
         );
         if (!conv) throw new TRPCError({ code: "NOT_FOUND", message: "Conversation not found." });
       } else {
-        // A new conversation consumes one chat from the monthly plan quota.
-        const quota = await computeChatQuota(ctx, ctx.org.id);
-        if (!quota.canChat) {
-          throw new TRPCError({ code: "FORBIDDEN", message: quota.reason ?? "Chat limit reached." });
-        }
         const [conv] = await ctx.db
           .insert(aiConversations)
           .values({

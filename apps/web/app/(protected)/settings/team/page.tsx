@@ -33,7 +33,7 @@ import { trpc } from "~/trpc/client";
 import { MEMBER_ROLES, type MemberRole } from "@repo/database/schema";
 
 const ROLE_META: Record<MemberRole, { label: string; icon: typeof Crown; description: string }> = {
-  owner:     { label: "Owner",     icon: Crown,     description: "Full control — billing, settings, delete org" },
+  owner:     { label: "Owner",     icon: Crown,     description: "Full control — settings, delete org" },
   admin:     { label: "Admin",     icon: Shield,    description: "Manage members and all projects" },
   manager:   { label: "Manager",   icon: Briefcase, description: "Create features, approve PRDs, ship" },
   developer: { label: "Developer", icon: Code2,     description: "Assigned tasks, connect GitHub, open PRs" },

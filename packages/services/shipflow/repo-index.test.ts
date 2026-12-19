@@ -9,7 +9,7 @@ import {
 
 test("isIndexableSourcePath keeps real source files", () => {
   assert.equal(isIndexableSourcePath("apps/web/app/page.tsx"), true);
-  assert.equal(isIndexableSourcePath("packages/services/shipflow/billing.ts"), true);
+  assert.equal(isIndexableSourcePath("packages/services/shipflow/workflow.ts"), true);
   assert.equal(isIndexableSourcePath("README.md"), true);
 });
 
