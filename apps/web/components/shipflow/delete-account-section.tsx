@@ -33,6 +33,7 @@ export function DeleteAccountSection({ email }: Readonly<{ email: string | null 
       // The server already removed the session rows; signOut just clears the
       // stale cookie. Ignore failures — the redirect is what matters.
       await authClient.signOut().catch(() => undefined);
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full page load after sign-out on purpose: drops the router cache and client state
       window.location.href = "/";
     },
     onError: (err) => toast.error(err.message),

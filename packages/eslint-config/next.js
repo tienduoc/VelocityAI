@@ -3,6 +3,7 @@ import { globalIgnores } from "eslint/config";
 import eslintConfigPrettier from "eslint-config-prettier";
 import tseslint from "typescript-eslint";
 import pluginReactHooks from "eslint-plugin-react-hooks";
+import { fixupPluginRules } from "@eslint/compat";
 import pluginReact from "eslint-plugin-react";
 import globals from "globals";
 import pluginNext from "@next/eslint-plugin-next";
@@ -27,6 +28,9 @@ export const nextJsConfig = [
   ]),
   {
     ...pluginReact.configs.flat.recommended,
+    // eslint-plugin-react 7.37.5 still calls rule-context methods that ESLint 10
+    // removed (jsx-eslint/eslint-plugin-react#3977); fixupPluginRules adds them back.
+    plugins: { react: fixupPluginRules(pluginReact) },
     languageOptions: {
       ...pluginReact.configs.flat.recommended.languageOptions,
       globals: {
@@ -55,7 +59,10 @@ export const nextJsConfig = [
     },
     settings: { react: { version: "detect" } },
     rules: {
-      ...pluginReactHooks.configs.recommended.rules,
+      // Keep the pre-v7 rule set: v7's recommended config also turns on the
+      // React Compiler rules, which this upgrade does not adopt.
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
       // React scope no longer necessary with new JSX transform.
       "react/react-in-jsx-scope": "off",
     },

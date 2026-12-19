@@ -81,6 +81,7 @@ function UserMenu() {
       // Full document navigation (not router.push) so the Next.js router cache and
       // any cached RSC payloads are dropped — back button can't restore the app.
       // Runs even if the request fails so the user is never stranded signed-in.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full page load after sign-out on purpose: drops the router cache and client state
       window.location.href = "/sign-in";
     }
   }
