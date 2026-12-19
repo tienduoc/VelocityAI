@@ -20,13 +20,13 @@ fix before any public disclosure.
 
 ### In scope
 Authentication/session handling, multi-tenant data isolation, webhook signature
-verification, billing/credit enforcement, the GitHub App integration, and the Copilot
-draft-PR path.
+verification, the GitHub App integration, the coding agent's stored provider keys, and
+the agent's PR path.
 
 ### Out of scope
 Findings that require a compromised host/browser, social engineering, rate-limit/volumetric
 reports without an underlying vulnerability, and issues in third-party services
-(GitHub, OpenAI, Razorpay, Pusher, Vercel) — report those upstream.
+(GitHub, OpenAI, Anthropic, Google, Inngest, Render) — report those upstream.
 
 ---
 
@@ -46,21 +46,18 @@ reports without an underlying vulnerability, and issues in third-party services
 **Multi-tenant isolation**
 - Every domain table carries an `organization_id`; access goes through
   `orgProcedure`/explicit org-ownership checks (including the review `resolveIssue`
-  mutation and all Copilot server actions).
-- Pusher private channels (`private-org-{id}`) are authorized against real DB
-  membership in `/api/pusher/auth`.
+  mutation, the repo-context server actions and the agent's run and PR actions).
 
 **Webhooks**
 - **GitHub**: `x-hub-signature-256` is verified against `GITHUB_WEBHOOK_SECRET` before
   any processing.
-- **Razorpay**: the HMAC `x-razorpay-signature` is verified, and delivery is
-  **idempotent** — each `x-razorpay-event-id` is recorded in `processed_webhook_event`
-  so retries/duplicates apply once.
 
-**Billing enforcement**
-- AI-review credits are **metered and blocked** server-side before any AI work; the
-  repository limit is enforced on connect. Out-of-credit reviews fail terminally
-  (no retry/re-charge).
+**AI cost guards**
+- There are no plan quotas. Expensive AI mutations (PRD and task generation,
+  implementation prompts, the assistant) have fixed in-memory rate limits
+  (`packages/trpc/server/rate-limit.ts`).
+- Agent provider keys are stored encrypted (`features/agent/server/crypto.ts`, keyed by
+  `AGENT_KEY_ENCRYPTION_SECRET` or `BETTER_AUTH_SECRET`).
 
 **Secrets & least privilege**
 - GitHub access uses a **GitHub App** (org-scoped, least-privilege installation
