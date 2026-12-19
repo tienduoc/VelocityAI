@@ -120,6 +120,13 @@
       "when": 1783540832832,
       "tag": "0016_outgoing_lizard",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797706466774,
+      "tag": "0017_drop_billing_and_device_code",
+      "breakpoints": true
     }
   ]
 }
