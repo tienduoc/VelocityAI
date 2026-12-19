@@ -13,18 +13,6 @@ test.describe("Public Navigation & Legal Pages", () => {
     await expect(page.getByText(/information we collect/i)).toBeVisible();
   });
 
-  test("CLI docs page renders full terminal command reference", async ({ page }) => {
-    await page.goto("/docs/cli");
-    await expect(page).toHaveTitle(/CLI docs · VelocityAI/i);
-    await expect(page.getByText(/velocityai/i).first()).toBeVisible();
-  });
-
-  test("device authorization redirects unauthenticated user to sign-in with callback", async ({ page }) => {
-    await page.goto("/device");
-    await expect(page).toHaveURL(/.*\/sign-in\?callbackUrl=.*device/);
-    await expect(page.getByRole("heading", { name: /sign in and ship exactly/i })).toBeVisible();
-  });
-
   test("account deletion page renders instructions", async ({ page }) => {
     await page.goto("/account-deletion");
     await expect(page.getByRole("heading", { name: /account deletion/i })).toBeVisible();
