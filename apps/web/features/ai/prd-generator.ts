@@ -82,7 +82,7 @@ export async function generatePrd(
     output: Output.object({
       schema: prdGenerationSchema,
     }),
-    system: PRD_SYSTEM_PROMPT,
+    instructions: PRD_SYSTEM_PROMPT,
     prompt: `Feature Title: ${input.title}\nDescription: ${input.description}\n\nClarification conversation:\n${conversation || "(none)"}`,
   });
 
@@ -111,7 +111,7 @@ export async function editPrdWithAI(input: EditPrdInput): Promise<PrdContent & {
     output: Output.object({
       schema: prdSchema,
     }),
-    system: `${PRD_SYSTEM_PROMPT}\nYou are updating an existing PRD. Apply only the changes requested. Preserve all sections not mentioned in the edit request. Keep the same level of detail and structure.`,
+    instructions: `${PRD_SYSTEM_PROMPT}\nYou are updating an existing PRD. Apply only the changes requested. Preserve all sections not mentioned in the edit request. Keep the same level of detail and structure.`,
     prompt: `CURRENT PRD:\n${JSON.stringify(input.currentPrd, null, 2)}\n\nEDIT REQUEST:\n${input.editPrompt}`,
   });
 

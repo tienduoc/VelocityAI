@@ -61,7 +61,7 @@ export async function generateTasks(input: GenerateTasksInput): Promise<Generate
         ),
       }),
     }),
-    system: `You are an expert technical product manager. Break down the PRD into 3–10 actionable engineering tasks.
+    instructions: `You are an expert technical product manager. Break down the PRD into 3–10 actionable engineering tasks.
 - Assign each task to the most suitable developer based on their name and implied skills (frontend = React/UI, backend = API/server, database = schema/migrations, infra = DevOps/CI, testing = QA, docs = documentation).
 - If no developers are listed, set assignedToUserId to null.
 - Distribute work evenly — avoid piling everything on one person.

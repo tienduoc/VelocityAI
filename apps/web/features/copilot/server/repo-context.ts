@@ -128,7 +128,7 @@ export async function buildRepoContext(repositoryId: string): Promise<RepoContex
     output: Output.object({
       schema: summarySchema,
     }),
-    system:
+    instructions:
       "You are a senior engineer onboarding to a codebase. Produce a concise, accurate map of the repo from its file tree and the contents of its key files. Be specific about the stack and architecture. Summarize every file you are given.",
     prompt: `Repository: ${repo.fullName}
 Default branch: ${repo.defaultBranch}

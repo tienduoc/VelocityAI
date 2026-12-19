@@ -67,7 +67,7 @@ export async function generateImplPrompts(
           .describe("One complete markdown implementation prompt for the whole feature"),
       }),
     }),
-    system: `You are a staff engineer writing ONE implementation prompt for an AI coding agent (Claude Code, Cursor, etc.). The user pastes it once and the agent builds the entire feature from it.
+    instructions: `You are a staff engineer writing ONE implementation prompt for an AI coding agent (Claude Code, Cursor, etc.). The user pastes it once and the agent builds the entire feature from it.
 
 Write a single Markdown prompt with exactly these sections:
 # <feature title>
@@ -145,7 +145,7 @@ export async function generateQuickPrompt(
           .describe("One complete markdown implementation prompt for the request"),
       }),
     }),
-    system: `You are a staff engineer writing ONE implementation prompt for an AI coding agent (Claude Code, Cursor, etc.). The user pastes it once and the agent builds the requested software from it.
+    instructions: `You are a staff engineer writing ONE implementation prompt for an AI coding agent (Claude Code, Cursor, etc.). The user pastes it once and the agent builds the requested software from it.
 
 Write a single Markdown prompt with exactly these sections:
 # <short title for the request>

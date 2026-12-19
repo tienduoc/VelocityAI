@@ -81,7 +81,7 @@ export async function generateImplementation(input: CopilotInput): Promise<Copil
     output: Output.object({
       schema: planSchema,
     }),
-    system: `You are a senior engineer making a change to an EXISTING repository.
+    instructions: `You are a senior engineer making a change to an EXISTING repository.
 ${MODE_INSTRUCTION[input.mode]}
 Match the repo's stack, file layout, naming, and import conventions exactly — reuse existing utilities and paths rather than inventing new ones.
 For every file you touch, output its complete resulting contents (not a diff) so it can be committed directly. Keep the change set as small as possible.

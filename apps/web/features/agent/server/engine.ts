@@ -105,10 +105,10 @@ For every file you touch, output its complete resulting contents (not a diff) so
 Write the prDescription as the actual PR body a reviewer would read: summary of changes, how they satisfy the PRD acceptance criteria / tasks, and how to test.
 If something can't be done safely without more info, say so in notes rather than guessing.`;
 
-// Build the system + messages for a run. Pure — no I/O — so both the batch and
+// Build the instructions + messages for a run. Pure — no I/O — so both the batch and
 // streaming entry points share exactly the same prompt.
 function buildRequest(input: AgentRunInput): {
-  system: string;
+  instructions: string;
   messages: Array<{ role: "user" | "assistant"; content: string }>;
 } {
   const prdBlock = input.prd
@@ -141,7 +141,7 @@ function buildRequest(input: AgentRunInput): {
     : "";
 
   return {
-    system: SYSTEM_PROMPT,
+    instructions: SYSTEM_PROMPT,
     messages: [
       ...(input.history ?? []),
       {
@@ -204,10 +204,10 @@ export function continueAgentPlan(
   partialJson: string,
   abortSignal?: AbortSignal,
 ) {
-  const { system, messages } = buildRequest(input);
+  const { instructions, messages } = buildRequest(input);
   return streamText({
     model: resolveByokModel(input.provider, input.modelId, input.apiKey),
-    system,
+    instructions,
     abortSignal,
     messages: [
       ...messages,

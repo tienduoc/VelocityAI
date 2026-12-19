@@ -30,7 +30,7 @@ export async function runClarificationAgent(input: ClarifyInput): Promise<Clarif
         ),
       }),
     }),
-    system: `You are a product manager helping clarify a feature request before writing a PRD.
+    instructions: `You are a product manager helping clarify a feature request before writing a PRD.
 Your goal is to ask focused questions to understand:
 1. Who the target users are
 2. The core problem being solved
