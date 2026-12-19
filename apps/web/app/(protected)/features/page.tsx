@@ -16,6 +16,7 @@ import {
   StatusBadge,
 } from "~/components/shipflow/ui-kit";
 import { statusLabel } from "~/components/shipflow/status";
+import { BACKGROUND_REFETCH_MS, hasBackgroundFeatureWork } from "~/lib/background-refresh";
 import { trpc } from "~/trpc/client";
 import type { RouterOutputs } from "@repo/trpc/client";
 
@@ -101,7 +102,12 @@ export default function FeaturesPage() {
   const { activeProjectId, activeProject, ready, isLoading: projectsLoading } = useActiveProject();
   const { data: features = [], isLoading } = trpc.feature.list.useQuery(
     { projectId: activeProjectId ?? undefined },
-    { enabled: ready && !projectsLoading },
+    {
+      enabled: ready && !projectsLoading,
+      refetchOnWindowFocus: "always",
+      refetchInterval: (query) =>
+        hasBackgroundFeatureWork(query.state.data) ? BACKGROUND_REFETCH_MS : false,
+    },
   );
 
   const showSkeleton = !ready || projectsLoading || isLoading;

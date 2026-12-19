@@ -158,11 +158,6 @@ export const memberRouter = router({
 
       await ctx.db.delete(members).where(eq(members.id, input.memberId));
 
-      await ctx.publish(ctx.org.id, {
-        type: "member.removed",
-        userId: target.userId,
-        name: removedUser?.name ?? "A member",
-      });
 
       return { success: true };
     }),
@@ -321,12 +316,6 @@ export const memberRouter = router({
         expiresAt,
       });
 
-      await ctx.publish(ctx.org.id, {
-        type: "member.invited",
-        email,
-        role: input.role,
-        actorName,
-      });
 
       return invitation;
     }),
@@ -437,13 +426,6 @@ export const memberRouter = router({
         .set({ activeOrganizationId: invite.organizationId })
         .where(eq(sessionsTable.id, ctx.session.session.id));
 
-      // Tell the rest of the org a new member just joined
-      await ctx.publish(invite.organizationId, {
-        type: "member.accepted",
-        userId: ctx.session.user.id,
-        name: ctx.session.user.name ?? ctx.session.user.email ?? "A new member",
-        role: invite.role,
-      });
 
       const [org] = await ctx.db
         .select({ name: organizations.name })

@@ -2,13 +2,12 @@ import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 
 import { createContext, serverRouter } from "@repo/trpc/server";
 import { auth } from "@/lib/auth";
-import { inngest } from "@/features/inngest/client";
+import { dispatchEvent } from "@/features/inngest/dispatch";
 import { runClarificationAgent } from "@/features/ai/clarification-agent";
 import { editPrdWithAI } from "@/features/ai/prd-generator";
 import { generateImplPrompts, generateQuickPrompt } from "@/features/ai/impl-prompt-generator";
 import { runAssistantChat } from "@/features/ai/assistant-chat";
 import { sendInviteEmail, sendPrdShareEmail, sendVerificationCodeEmail } from "@/lib/email";
-import { publishOrgEvent } from "@/lib/realtime/server";
 
 async function handler(request: Request) {
   const session = await auth.api.getSession({
@@ -23,8 +22,8 @@ async function handler(request: Request) {
       createContext({
         request,
         session,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        emit: (event) => inngest.send(event as any),
+        // Inngest first; falls back to running the job inline if Inngest is down.
+        emit: dispatchEvent,
         ai: {
           clarify: runClarificationAgent,
           editPrd: editPrdWithAI,
@@ -35,7 +34,6 @@ async function handler(request: Request) {
         sendInvite: sendInviteEmail,
         sendPrdShare: sendPrdShareEmail,
         sendVerificationCode: sendVerificationCodeEmail,
-        publish: publishOrgEvent,
       }),
   });
 }
