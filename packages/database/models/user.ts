@@ -60,8 +60,8 @@ export const verificationsTable = pgTable("verification", {
 // Backs the terminal CLI login flow. Field set must match the plugin's schema.
 export const deviceCodesTable = pgTable("device_code", {
   id: text("id").primaryKey(),
-  deviceCode: text("device_code").notNull(),
-  userCode: text("user_code").notNull(),
+  deviceCode: text("device_code").notNull().unique(),
+  userCode: text("user_code").notNull().unique(),
   userId: text("user_id").references(() => usersTable.id, { onDelete: "cascade" }),
   expiresAt: timestamp("expires_at").notNull(),
   status: text("status").notNull(),

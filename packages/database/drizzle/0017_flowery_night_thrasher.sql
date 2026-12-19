@@ -1,0 +1,2 @@
+ALTER TABLE "device_code" ADD CONSTRAINT "device_code_device_code_unique" UNIQUE("device_code");--> statement-breakpoint
+ALTER TABLE "device_code" ADD CONSTRAINT "device_code_user_code_unique" UNIQUE("user_code");

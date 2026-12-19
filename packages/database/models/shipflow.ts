@@ -97,6 +97,7 @@ export const invitations = pgTable("invitation", {
   inviterId: text("inviter_id")
     .notNull()
     .references(() => usersTable.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const projects = pgTable("project", {

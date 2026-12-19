@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "check-types": "tsc --noEmit",
+    "test": "tsx --test \"models/**/*.test.ts\"",
     "db:migrate": "dotenv -e ../../.env -- drizzle-kit migrate",
     "db:generate": "dotenv -e ../../.env -- drizzle-kit generate",
     "db:push": "dotenv -e ../../.env -- drizzle-kit push"

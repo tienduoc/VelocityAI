@@ -120,6 +120,20 @@
       "when": 1783540832832,
       "tag": "0016_outgoing_lizard",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797699941883,
+      "tag": "0017_flowery_night_thrasher",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797700257705,
+      "tag": "0018_unique_kitty_pryde",
+      "breakpoints": true
     }
   ]
 }
