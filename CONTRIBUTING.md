@@ -54,7 +54,7 @@ documented in the [README](./README.md#-environment-variables) (`turbo.json` →
 |--------|----------|
 | Typed API procedure | `packages/trpc/server/routes/**` |
 | **Testable** domain rule (model-free) | `packages/services/shipflow/**` |
-| AI agent | `apps/web/features/ai/**`, `apps/web/features/copilot/server/**` |
+| AI agent | `apps/web/features/ai/**`, `apps/web/features/agent/**`, `apps/web/features/repo-context/**` |
 | Background job | `apps/web/features/inngest/functions/**` |
 | DB schema | `packages/database/models/shipflow.ts` → `pnpm db:generate` |
 | Auth / route protection | `apps/web/middleware.ts`, `apps/web/features/auth/**` |
@@ -108,6 +108,6 @@ Add or update **unit tests** for domain logic in `packages/services/shipflow/**`
 2. Write a clear description: what changed, why, and how you verified it.
 3. Keep the diff focused; split unrelated changes into separate PRs.
 4. VelocityAI will run its own **AI review** against the linked PRD where applicable —
-   address blocking findings (or use the **Copilot → Fix review** flow to draft fixes).
+   address blocking findings (or use **Fix with Agent** on the Reviews page to draft fixes).
 
 By contributing you agree your work is licensed under the repository's license.

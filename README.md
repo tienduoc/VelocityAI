@@ -14,7 +14,7 @@
 ### AI-assisted product delivery platform for modern software teams
 
 Turn messy feature requests into structured PRDs, engineering tasks, GitHub-connected
-PR reviews, an AI **Copilot** that drafts the code, fix loops, human approval, and
+PR reviews, a coding **Agent** that drafts the code, fix loops, human approval, and
 shipped releases — end to end.
 
 [![Live](https://img.shields.io/badge/Live-Render_App-46e3b7?style=for-the-badge&logo=render&logoColor=black)](https://my-ai-code-reviewer.onrender.com)
@@ -45,13 +45,12 @@ A team drops in a raw feature request. VelocityAI then:
 - **Generates engineering tasks** and auto-assigns them to real teammates by specialty.
 - **Connects GitHub**, watches pull requests, and runs an **AI code review** of each PR against the PRD's acceptance criteria — scoring each criterion individually and posting concrete fix suggestions.
 - **Posts findings back to GitHub** and tracks fix/re-review cycles, surfaced in an org-wide review history with a resolve-finding workflow.
-- **Drafts the code itself** — the AI **Copilot** indexes the connected repo and turns a prompt (build a feature / fix review findings / improve code) into a plan plus full file contents, optionally opened as a **draft PR**.
+- **Drafts the code itself** — the coding **Agent** (`/agent`) uses the connected repo's context and your own OpenAI / Anthropic / Google key to turn a prompt or a feature's tasks into a plan plus full file contents, then commits them to a PR. Review findings can be sent back to it with **Fix with Agent**.
 - **Gates on human approval** before a feature is marked shipped.
-- **Meters AI reviews** as billable credits via Razorpay subscriptions, enforced server-side.
-- **Broadcasts live updates** to every teammate in the org through Pusher.
 
-It is a multi-tenant, organization-scoped application with role-based access control,
-authentication via BetterAuth, and a fully type-safe API via tRPC.
+It is an organization-scoped application (one workspace per user by default, with
+invites and roles for a small team), authentication via BetterAuth, and a fully
+type-safe API via tRPC. There is no billing: nothing is limited by plan.
 
 ---
 
@@ -87,7 +86,9 @@ authentication via BetterAuth, and a fully type-safe API via tRPC.
 
 Each transition is enforced by the domain logic in `packages/services/shipflow/` and
 persisted through Drizzle. The long-running AI steps run as **durable Inngest functions**
-so they survive retries, timeouts, and redeploys.
+so they survive retries, timeouts, and redeploys. If Inngest can't be reached, PRD and
+task generation (and reviews) run inline on the server instead, so features never get
+stuck.
 
 ---
 
@@ -105,8 +106,6 @@ so they survive retries, timeouts, and redeploys.
 | **AI** | Vercel AI SDK + OpenAI | ai 6.0 |
 | **Workflows** | Inngest (durable functions) | 4.11 |
 | **GitHub** | Octokit GitHub App | octokit 5.0 |
-| **Billing** | Razorpay subscriptions | 2.9 |
-| **Real-time** | Pusher Channels | 5.3 |
 | **Email** | Resend | latest |
 | **Validation** | Zod | 4.3 |
 | **Styling** | Tailwind CSS 4 + shadcn/Radix UI primitives | 4.1 |
@@ -136,9 +135,10 @@ endpoint are all served from that same origin.
         │                ┌───────┼────────┐                 │
         │                │       │        │                 │
    TanStack Query    BetterAuth  Inngest  Webhooks      protected /
-   (typed client)    (sessions) (durable) (GitHub,      org procedures
-        │                │       jobs)    Razorpay,          │
-        │                │        │       Pusher)            │
+   (typed client)    (sessions) (durable) (GitHub)      org procedures
+        │                │       jobs,       │               │
+        │                │      inline       │               │
+        │                │     fallback)     │               │
         └────────────────┴────────┴───────┴─────────────────┘
                                  │
                     @repo/database (Drizzle ORM)
@@ -152,19 +152,23 @@ endpoint are all served from that same origin.
   flows to the browser, so the API can never drift from the UI.
 - **Durable AI:** every multi-second AI task (PRD, tasks, review) is an Inngest
   function with explicit `step.run` checkpoints and idempotency guards, not a fire-and-forget request.
-- **Resilient reviews:** the GitHub webhook enqueues an Inngest job; if Inngest is
-  unreachable it falls back to running the review **inline** so reviews never silently drop.
-- **Org isolation:** every domain table carries an `organization_id`, and Pusher
-  private channels (`private-org-{id}`) are authorized against real DB membership.
+- **Resilient jobs:** `ctx.emit` (`features/inngest/dispatch.ts`) and the GitHub
+  webhook send events to Inngest; if Inngest is unreachable they run the same job
+  **inline** after the response, and a failed job puts the feature back to its
+  previous status.
+- **Org isolation:** every domain table carries an `organization_id`.
+- **No push channel:** list pages poll every 10 seconds while a background job runs
+  and refetch on window focus; the feature page polls while its PRD, tasks or review
+  are in progress.
 - **Edge auth gate:** `apps/web/middleware.ts` optimistically checks the session
   cookie on protected routes and sends `Cache-Control: no-store`, so the browser can't
   restore an authenticated page from bfcache after sign-out — the protected layout's
   `requireAuth()` remains the authoritative check.
-- **Repo-aware Copilot:** a cached `repo_context` snapshot (file tree + AI summaries)
-  gives the Copilot agent repo-wide context; it's refreshed after each merged PR.
+- **Repo-aware Agent:** a cached `repo_context` snapshot (file tree + AI summaries)
+  gives the coding agent repo-wide context; it's refreshed after each merged PR.
 
 > 📖 For the deeper dive — request lifecycles, package boundaries, the durability
-> model, and the Copilot context pipeline — see **[ARCHITECTURE.md](./ARCHITECTURE.md)**.
+> model, and the repo-context pipeline — see **[ARCHITECTURE.md](./ARCHITECTURE.md)**.
 
 ---
 
@@ -181,12 +185,12 @@ VelocityAI/
 │       ├── features/              # Vertical feature modules
 │       │   ├── ai/                # AI agents (clarify, PRD, tasks, QA review)
 │       │   ├── auth/              # Sign-in forms, session helpers
-│       │   ├── billing/           # Razorpay, credits, subscription server logic
-│       │   ├── copilot/           # Repo-context indexer + code-drafting agent (server actions)
+│       │   ├── agent/             # Coding agent (BYOK providers, streaming, PR creation)
+│       │   ├── repo-context/      # Repo-context indexer + its server actions
 │       │   ├── github/            # Installation, review pipeline, GitHub App
-│       │   └── inngest/           # Inngest client + durable functions
+│       │   └── inngest/           # Inngest client, durable functions, inline fallback
 │       ├── middleware.ts          # Edge auth gate for protected routes (+ no-store)
-│       ├── lib/                   # auth, db wiring, email, github, realtime, razorpay
+│       ├── lib/                   # auth, db wiring, email, github, AI client
 │       ├── components/            # shadcn/ui-style primitives + product components
 │       ├── hooks/ providers/ trpc/
 │       └── env.js                 # @t3-oss/env-nextjs validation
@@ -196,9 +200,9 @@ VelocityAI/
 │   │   ├── models/user.ts         # auth tables (user, session, account, verification)
 │   │   ├── models/shipflow.ts     # product tables (org, prd, task, PR, review, …)
 │   │   └── schema.ts              # barrel export consumed everywhere
-│   ├── trpc/                      # Type-safe API router (14 sub-routers)
+│   ├── trpc/                      # Type-safe API router (13 sub-routers)
 │   ├── services/                  # Pure, tested domain logic & agent helpers
-│   │   └── shipflow/              # workflow, agents, code-review, billing, github
+│   │   └── shipflow/              # workflow, agents, code-review, github
 │   ├── logger/                    # Shared logging
 │   ├── eslint-config/             # Shared lint config
 │   └── typescript-config/         # Shared tsconfig presets
@@ -227,10 +231,8 @@ frontend**. Every route below is a Next.js Route Handler (`app/api/**/route.ts`)
 | `GET` `POST` `PUT` | `/api/inngest` | `https://my-ai-code-reviewer.onrender.com/api/inngest` | Inngest serve endpoint — registers & executes durable workflow functions |
 | `POST` | `/api/github/webhook` | `https://my-ai-code-reviewer.onrender.com/api/github/webhook` | GitHub App webhook — verifies signature, caches PRs, enqueues AI review |
 | `GET` | `/api/github/callback` | `https://my-ai-code-reviewer.onrender.com/api/github/callback` | GitHub App installation callback → hands off to `/github-connected` |
-| `POST` | `/api/pusher/auth` | `https://my-ai-code-reviewer.onrender.com/api/pusher/auth` | Pusher private-channel authorization (verifies org membership) |
-| `POST` | `/api/razorpay/webhook` | `https://my-ai-code-reviewer.onrender.com/api/razorpay/webhook` | Razorpay subscription webhook — verifies HMAC, updates plan & credits |
+| `POST` | `/api/agent/stream` | `https://my-ai-code-reviewer.onrender.com/api/agent/stream` | Coding agent — streams one run's plan + files as JSON text |
 | `POST` | `/api/webhooks/github` | `https://my-ai-code-reviewer.onrender.com/api/webhooks/github` | Alias → re-exports the GitHub webhook handler |
-| `POST` | `/api/webhooks/razorpay` | `https://my-ai-code-reviewer.onrender.com/api/webhooks/razorpay` | Alias → re-exports the Razorpay webhook handler |
 | `POST` | `/api/webhooks/gmail` | `https://my-ai-code-reviewer.onrender.com/api/webhooks/gmail` | Placeholder (`{ ok: true }`) for a future email-intake integration |
 | `POST` | `/api/webhooks` | `https://my-ai-code-reviewer.onrender.com/api/webhooks` | Generic health/ack stub (`{ ok: true }`) |
 
@@ -245,11 +247,10 @@ frontend**. Every route below is a Next.js Route Handler (`app/api/**/route.ts`)
 | `/features` · `/features/new` · `/features/[featureId]` | protected | Feature request list, intake, and detail (clarification chat → PRD → tasks) |
 | `/prd` | protected | PRD view |
 | `/tasks` | protected | Engineering task board |
-| `/reviews` | protected | Org-wide AI review history (cycles + issues) — status filter, detail drawer, resolve findings |
-| `/copilot` | protected | AI Copilot — index a repo and draft features / fixes / improvements, open a draft PR |
+| `/reviews` | protected | Org-wide AI review history (cycles + issues) — status filter, detail drawer, resolve findings, **Fix with Agent** |
+| `/agent` | protected | Coding agent — pick repo, feature and tasks, generate code with your own key, raise or update the feature's PR. Accepts `?prompt=&repo=&feature=` to prefill |
 | `/github` | protected | GitHub App connection & repository management |
 | `/projects` | protected | Projects within the org |
-| `/billing` | protected | Plan, AI-review credits, repo limits, renewal |
 | `/settings` · `/settings/team` | protected | Workspace & team/member management |
 | `/search` | protected | Global org search |
 | `/profile` | — | User profile & memberships |
@@ -261,14 +262,14 @@ frontend**. Every route below is a Next.js Route Handler (`app/api/**/route.ts`)
 
 All typed app calls go through the **single** endpoint `/api/trpc/[trpc]`, invoked as
 `…/api/trpc/<router>.<procedure>`. The root router (`packages/trpc/server/index.ts`)
-composes **14 sub-routers**. Procedures are guarded by access level —
+composes **13 sub-routers**. Procedures are guarded by access level —
 `publicProcedure`, `protectedProcedure` (signed in), `orgProcedure` (org member),
 `managerProcedure`, `adminProcedure`.
 
 | Router | Key procedures | Access |
 |--------|----------------|--------|
 | `health` | `getHealth` | public |
-| `org` | `create`, `list`, `current`, `getBySlug`, `update` | protected / org |
+| `org` | `list`, `current`, `getBySlug`, `update` | protected / org |
 | `member` | `list`, `invite`, `directAdd`, `updateRole`, `updateSpecialty`, `remove`, `acceptInvitation`, `getInvitation`, `listInvitations`, `cancelInvitation`, `getAssignedTasks` | org / admin / public |
 | `project` | `create`, `list`, `getById` | org |
 | `feature` | `create`, `list`, `getById`, `updateStatus`, `sendClarificationMessage`, `triggerPrdGeneration`, `cancelPrdGeneration`, `triggerTaskGeneration`, `cancelTaskGeneration` | org |
@@ -277,14 +278,13 @@ composes **14 sub-routers**. Procedures are guarded by access level —
 | `review` | `listAllCycles`, `getCycle`, `listCyclesByFeature`, `getLatestCycle`, `resolveIssue` | org |
 | `approval` | `approve`, `reject`, `ship` | manager |
 | `github` | `getInstallationStatus`, `saveInstallation`, `repositories`, `listRepos`, `connectRepo`, `disconnectRepo`, `pullRequestsByRepo` | protected / org |
-| `billing` | `getSubscription`, `summary`, `usage` | org |
 | `profile` | `memberships`, `myTasks` | protected |
 | `search` | `global` | org |
 | `shipflow` | `getWorkspace`, `generatePrd`, `reviewPullRequest` | public (snapshot/demo) |
 
-> The **Copilot** flow (index repo, generate plan + patches, open a draft PR) runs
-> through **Next.js server actions** in `apps/web/features/copilot/server/`, not tRPC —
-> the agent needs the AI SDK + Octokit, which live in `apps/web`. Each action is
+> The **Agent** and repo indexing run through **Next.js server actions and a route
+> handler** in `apps/web/features/agent/` and `apps/web/features/repo-context/`, not
+> tRPC — they need the AI SDK + Octokit, which live in `apps/web`. Each action is
 > guarded by an org-ownership check on the target repository.
 
 ---
@@ -298,16 +298,22 @@ collected in `apps/web/lib/inngest.ts`.
 
 Each function uses `step.run(...)` to checkpoint progress — if a later step fails, Inngest
 retries from the last successful step rather than re-running the whole job, and AI calls
-aren't repeated unnecessarily.
+aren't repeated unnecessarily. The two AI functions use `retries: 2`.
+
+**Fallback when Inngest is down.** tRPC's `ctx.emit` is `dispatchEvent`
+(`features/inngest/dispatch.ts`): it sends the event to Inngest, and if that throws it
+runs the same job body (`runGeneratePrd` / `runGenerateTasks`) inline inside Next's
+`after()`, with a simple step runner. A failed inline job puts the feature back to its
+previous status. The GitHub webhook does the same for reviews.
 
 ### Registered functions
 
 | Function ID | Trigger event | What it does |
 |-------------|---------------|--------------|
-| **`generate-prd`** | `feature/clarification-complete` | Loads the feature + clarification messages, sets status `prd_generating`, calls the PRD AI agent, saves structured PRD (or bumps version on regenerate), sets `prd_ready`, broadcasts `prd.generated`. Idempotency-guarded; **never overwrites an approved PRD**. |
-| **`generate-tasks`** | `prd/approved` | Loads the approved PRD + org members, sets `in_progress`, asks the AI to break the PRD into tasks, **auto-assigns** each task to a teammate by specialty (with client overrides), recomputes the PRD's total hour estimate, sets `tasks_ready`, broadcasts `tasks.generated`. |
+| **`generate-prd`** | `feature/clarification-complete` | Loads the feature + clarification messages, sets status `prd_generating`, calls the PRD AI agent, saves structured PRD (or bumps version on regenerate), sets `prd_ready`. Idempotency-guarded; **never overwrites an approved PRD**. `onFailure` puts the feature back to `clarifying`. |
+| **`generate-tasks`** | `prd/approved` | Loads the approved PRD + org members, sets `in_progress`, asks the AI to break the PRD into tasks, **auto-assigns** each task to a teammate by specialty (with client overrides), recomputes the PRD's total hour estimate, sets `tasks_ready`. |
 | **`generate-tasks-on-failure`** | `inngest/function.failed` | Failure handler — if `generate-tasks` fails, reverts the feature back to `prd_ready` so the user can retry cleanly. |
-| **`review-pull-request`** | `github/pull_request.review_requested` | Runs the shared PR review pipeline for a cached PR. Spends one AI-review credit; if the org is out of credits (`ReviewCreditError`) the run is skipped (terminal — no retry/re-charge). Supports a legacy inline-payload path. |
+| **`review-pull-request`** | `github/pull_request.review_requested` | Runs the shared PR review pipeline for a cached PR. Supports a legacy inline-payload path. |
 
 ### Event flow
 
@@ -351,8 +357,8 @@ schema so the model returns **strongly-typed, validated structured output**.
 | 2 | **PRD generator** | `features/ai/prd-generator.ts` | Full structured PRD: problem statement, goals, non-goals, user stories, acceptance criteria, edge cases, success metrics, technical requirements, dependencies, risks, required disciplines, hour estimate, and raw markdown. Also exposes `editPrdWithAI` for AI-assisted PRD edits. |
 | 3 | **Task generator** | `features/ai/task-generator.ts` | Breaks the PRD into engineering tasks (title, description, type, priority, estimated hours) and assigns each to a real teammate using member specialties (`frontend / backend / devops / ai / fullstack / testing`). |
 | 4 | **QA / code reviewer** | `features/ai/qa-reviewer.ts` | **PRD-aware** PR review. Reads the **full per-file diff + commit messages** and judges **each acceptance criterion** as `met` / `partial` / `not_met` with cited evidence. The PRD-compliance score (0–100) is **derived from that breakdown** — not a flat constant — and every finding carries a concrete fix `suggestion`. Without a PRD it falls back to a general quality/security review. |
-| 5 | **Copilot agent** | `features/copilot/server/agent.ts` | Given a prompt + repo context (+ PRD / open review findings), produces an implementation **plan** and the **full content of each changed file**, plus notes. Drives the build / fix-review / improve modes and the draft-PR action. |
-| 6 | **Repo-context indexer** | `features/copilot/server/repo-context.ts` | Walks the connected repo's git tree, summarizes the key files in one AI call, and upserts a compact `repo_context` snapshot. Refreshed on demand and after each merged PR so Copilot stays current. |
+| 5 | **Coding agent** | `features/agent/server/engine.ts` | Given a prompt, repo context, the feature's PRD and selected tasks, streams an implementation **plan** and the **full content of each changed file** using the user's own OpenAI / Anthropic / Google key (`agent_provider_key`). Its output is committed to the feature's PR. |
+| 6 | **Repo-context indexer** | `features/repo-context/repo-context.ts` | Walks the connected repo's git tree, summarizes the key files in one AI call, and upserts a compact `repo_context` snapshot. Refreshed on demand and after each merged PR so the agent stays current. |
 
 Deterministic, fully unit-tested versions of the agent/review/workflow logic live in
 `packages/services/shipflow/` (`agents.ts`, `code-review.ts`, `workflow.ts`) so the core
@@ -383,11 +389,10 @@ pnpm --filter @repo/services test
 
 ---
 
-## 🪄 AI Copilot — build / fix / improve
+## 🪄 Coding Agent
 
-The **Copilot** (`/copilot`) closes the loop: instead of only *reviewing* code, VelocityAI
-can *draft* it. It gives the agent **repo-wide context** so its output fits your
-codebase's conventions, then turns a prompt into a concrete change set.
+The **Agent** (`/agent`) closes the loop: instead of only *reviewing* code, VelocityAI
+can *draft* it.
 
 **Repo context (the snapshot).** On demand (and after each merged PR), the indexer walks
 the connected repo's git tree, picks the highest-signal files, and summarizes them in a
@@ -397,25 +402,21 @@ single AI call into a compact `repo_context` row:
 repo_context = { overview, stack, tree[], summaries{ path → one-liner }, lastSha }
 ```
 
-This is a **structured summary snapshot** (not a vector store) — cheap, no extra
-infrastructure, and refreshed only when the head commit changes.
+**Your own key.** Each user saves an OpenAI, Anthropic or Google key in the Agent's key
+dialog (stored encrypted in `agent_provider_key`). The agent streams its answer from
+`/api/agent/stream` in one request; the app assumes a long-lived Node server (Render or a
+local machine).
 
-**Three modes.** Pick a repo (and optionally a feature/PRD), then:
+**Output → PR.** The agent returns a plan plus the full content of each file. One click
+commits those files to the feature's branch (`feature/<slug>`) and opens a PR, or adds a
+commit to the feature's existing PR — which then flows into the AI review pipeline.
 
-| Mode | Uses | Produces |
-|------|------|----------|
-| **Build** | prompt + repo context (+ PRD if selected) | a new feature implementation |
-| **Fix review** | the linked feature's **open review findings** | targeted fixes for each finding |
-| **Improve** | the prompt + repo context | focused refactors / hardening |
+**Fix with Agent.** On `/reviews`, a review with open findings has a **Fix with Agent**
+button. It opens `/agent` with the repo and feature preselected and the open findings
+(file, line, problem, suggested fix) in the prompt box.
 
-**Output → draft PR.** The agent returns an ordered **plan** plus the **full content of
-each file** to create/modify (with a rationale), shown in-app with copy buttons. One
-click commits those files to a new branch and opens a **draft PR** via the GitHub git
-data API (blob → tree → commit → ref → PR) — which then flows straight into the AI
-review pipeline.
-
-All of this runs through org-scoped **server actions** in
-`apps/web/features/copilot/server/` (`repo-context.ts`, `agent.ts`, `actions.ts`).
+The assistant widget's "Draft a change" panel indexes the repo and hands its prompt to
+`/agent` with **Open in Agent**.
 
 ---
 
@@ -451,7 +452,7 @@ apps/web/app/api/github/callback/route.ts      # install callback → /github-co
    `review_cycle` + `review_issue` rows, and posts the verdict, compliance score, and
    suggestions back to the PR.
 6. When a PR is **merged**, the webhook refreshes the repo's `repo_context` snapshot so
-   Copilot reasons over the latest code.
+   the agent reasons over the latest code.
 
 **Required GitHub env vars** (see [Environment Variables](#-environment-variables)):
 `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
@@ -463,28 +464,6 @@ apps/web/app/api/github/callback/route.ts      # install callback → /github-co
 **Local webhooks:** GitHub can't reach `localhost`, so `pnpm dev` opens an **ngrok**
 tunnel and the app is reachable at a stable ngrok domain — set that as the GitHub App's
 webhook URL during development.
-
----
-
-## 💳 Billing & Plans
-
-Subscriptions and **AI-review credits** are handled with **Razorpay**. The webhook
-(`/api/razorpay/webhook`) verifies the HMAC `x-razorpay-signature`, is **idempotent**
-(dedupes by `x-razorpay-event-id` via the `processed_webhook_event` ledger), and updates
-the org's `subscription` row — plan, status, credit allowance, and repository limit.
-
-| Plan | Price (₹/mo) | AI-review credits | Repository limit | Seats |
-|------|-------------|-------------------|------------------|-------|
-| **Free** | 0 | 100 | 1 | — |
-| **Pro** | 999 | 1,000 | 10 | — |
-| **Scale** | 1,999 | 5,000 | 50 | 20 |
-
-Each review cycle (initial + re-runs) consumes one credit; the review pipeline gates on
-available credits **before** doing any AI work. Plan logic lives in
-`packages/services/shipflow/billing.ts` and `features/billing/`.
-
-Handled webhook events: `subscription.activated`, `subscription.charged`,
-`subscription.cancelled`, `subscription.halted`, `subscription.completed`.
 
 ---
 
@@ -501,22 +480,20 @@ organization plugin for multi-tenancy. Protected routes are guarded in two layer
 2. **`requireAuth()`** in the protected layout — the authoritative DB session check.
 
 Other guarantees: every domain query is **organization-scoped** (including
-`review.resolveIssue` and all Copilot actions); GitHub and Razorpay webhooks **verify
-signatures** and Razorpay is **idempotent**; AI-review credits and the repo limit are
-**enforced server-side**; GitHub access uses a least-privilege **GitHub App**, not PATs.
+`review.resolveIssue` and all repo-context and agent actions); the GitHub webhook
+**verifies signatures**; expensive AI calls have fixed per-user / per-org rate limits;
+GitHub access uses a least-privilege **GitHub App**, not PATs.
 
 > Full model and disclosure process: **[SECURITY.md](./SECURITY.md)**.
 
 ---
 
-## 📡 Real-time Sync
+## 📡 Keeping the UI fresh
 
-Org-wide live updates use **Pusher Channels**. Clients subscribe to the private channel
-`private-org-{organizationId}`; `/api/pusher/auth` authorizes a subscription only if the
-signed-in user is a real DB member of that org. Server code emits events such as
-`prd.generated` and `tasks.generated` via `publishOrgEvent`, so every teammate sees
-progress without refreshing. Pusher is **optional** — if keys are unset, publishing
-no-ops gracefully.
+There is no push channel. The Features and Reviews lists refetch every 10 seconds while
+any feature is generating a PRD or tasks or is in review (`lib/background-refresh.ts`),
+and on window focus. The feature detail page polls with backoff while its PRD, tasks or
+review are running.
 
 ---
 
@@ -536,7 +513,7 @@ packages/database/models/shipflow.ts    # product/domain tables
 
 | Table | Purpose |
 |-------|---------|
-| `user` | Accounts; also carries plan + Razorpay customer/subscription mirror fields |
+| `user` | Accounts |
 | `session` | Active sessions, including `active_organization_id` |
 | `account` | OAuth/provider linkage (GitHub, Google), tokens |
 | `verification` | Email/verification tokens |
@@ -563,9 +540,9 @@ packages/database/models/shipflow.ts    # product/domain tables
 | `pull_request` | Cached PRs for connected repos (linked to a feature when on a `feature/*` branch) |
 | `review_cycle` | One AI review pass over a PR (verdict, summary, PRD-compliance score) |
 | `review_issue` | Individual findings within a cycle (category, severity, file, line, resolved) |
-| `subscription` | Org plan, status, AI-review credits (allowance + used + reset), repo limit |
-| `processed_webhook_event` | Idempotency ledger for inbound provider webhooks |
-| `repo_context` | Cached, AI-summarized snapshot of a connected repo (overview, stack, file tree, per-file summaries, last sha) for the Copilot agent |
+| `repo_context` | Cached, AI-summarized snapshot of a connected repo (overview, stack, file tree, per-file summaries, last sha) for the coding agent |
+| `agent_provider_key` | Each user's encrypted OpenAI / Anthropic / Google key for the coding agent |
+| `ai_usage_event` | Log of AI prompt generations, for cost tracking |
 
 ### Notable enums & rules
 
@@ -582,6 +559,10 @@ pnpm db:migrate    # apply migrations to DATABASE_URL
 ```
 
 Config: `packages/database/drizzle.config.ts`.
+
+Migration `0017_drop_billing_and_device_code.sql` drops the old billing tables
+(`subscription`, `processed_webhook_event`), the CLI's `device_code` table and the five
+billing columns on `user`. **Back up the database before applying it.**
 
 ---
 
@@ -619,9 +600,8 @@ pnpm db:migrate             # apply the schema
 ### 4. Run the app
 
 ```bash
-pnpm dev          # turbo dev + ngrok tunnel (for GitHub webhooks)
-# or, without the tunnel:
-pnpm dev:app
+pnpm dev          # turbo dev (app on :3000)
+pnpm dev:all      # turbo dev + ngrok tunnel (for GitHub webhooks)
 ```
 
 Open **<http://localhost:3000>** · Inngest dashboard at **<http://localhost:8288>**.
@@ -651,7 +631,10 @@ OPENAI_MODEL=gpt-4o-mini
 INNGEST_EVENT_KEY=replace-me
 INNGEST_SIGNING_KEY=replace-me
 INNGEST_SERVE_ORIGIN=http://host.docker.internal:3000   # local Docker only; unset in prod
-INNGEST_DEV=
+INNGEST_DEV=1                                    # local: send events to the dev server
+
+# ── Coding agent ──────────────────────────────────────
+AGENT_KEY_ENCRYPTION_SECRET=                     # optional; falls back to BETTER_AUTH_SECRET
 
 # ── Auth providers ────────────────────────────────────
 GITHUB_CLIENT_ID=replace-me
@@ -664,22 +647,6 @@ GITHUB_APP_ID=replace-me
 GITHUB_APP_PRIVATE_KEY=replace-me                # \n-escaped single line is fine
 GITHUB_WEBHOOK_SECRET=replace-me
 NEXT_PUBLIC_GITHUB_APP_NAME=replace-me
-
-# ── Razorpay (billing) ────────────────────────────────
-RAZORPAY_KEY_ID=replace-me
-RAZORPAY_KEY_SECRET=replace-me
-NEXT_PUBLIC_RAZORPAY_KEY_ID=replace-me
-RAZORPAY_PRO_PLAN_ID=replace-me
-RAZORPAY_SCALE_PLAN_ID=replace-me
-RAZORPAY_WEBHOOK_SECRET=replace-me
-
-# ── Pusher (real-time; optional) ──────────────────────
-PUSHER_APP_ID=replace-me
-PUSHER_KEY=replace-me
-PUSHER_SECRET=replace-me
-PUSHER_CLUSTER=ap2
-NEXT_PUBLIC_PUSHER_KEY=replace-me
-NEXT_PUBLIC_PUSHER_CLUSTER=ap2
 
 # ── Email (Resend) ────────────────────────────────────
 RESEND_API_KEY=replace-me
@@ -697,8 +664,8 @@ Run from the repo root (Turborepo orchestrates each package):
 
 | Command | What it does |
 |---------|--------------|
-| `pnpm dev` | Run all apps in dev **+ ngrok tunnel** (for GitHub webhooks) |
-| `pnpm dev:app` | Run apps in dev without the tunnel |
+| `pnpm dev` | Run all apps in dev |
+| `pnpm dev:all` | Run apps in dev **+ ngrok tunnel** (for GitHub webhooks) |
 | `pnpm dev:tunnel` | Run just the ngrok tunnel |
 | `pnpm build` | Production build of every package/app |
 | `pnpm test` | Run all tests (`tsx --test`) |
@@ -714,7 +681,7 @@ Run from the repo root (Turborepo orchestrates each package):
 
 - **Unit tests** run with Node's built-in test runner via `tsx`, covering the
   deterministic domain logic in `packages/services/shipflow/` (workflow, agents,
-  code-review, billing, github) and helpers in `apps/web/features` & `lib`.
+  code-review, github) and helpers in `apps/web/features` & `lib`.
 - **GitHub Actions** (`.github/workflows/ci.yml`) runs on every PR and push to `main`:
   installs with a frozen lockfile, then **tests → type-check → lint → build** on Node 22 / pnpm 9.
 
@@ -730,9 +697,10 @@ pnpm test && pnpm check-types && pnpm lint && pnpm build
   UI, the tRPC API, all webhook handlers, and the Inngest endpoint from one origin.
 - Set `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` to `https://my-ai-code-reviewer.onrender.com`, **leave
   `INNGEST_SERVE_ORIGIN` unset** (Inngest infers the origin), and provide the production
-  keys for OpenAI, Inngest, the GitHub App, Razorpay, Pusher, and Resend.
-- Point the **GitHub App webhook** at `https://my-ai-code-reviewer.onrender.com/api/github/webhook` and the
-  **Razorpay webhook** at `https://my-ai-code-reviewer.onrender.com/api/razorpay/webhook`.
+  keys for OpenAI, Inngest, the GitHub App, and Resend.
+- Point the **GitHub App webhook** at `https://my-ai-code-reviewer.onrender.com/api/github/webhook`.
+- After the cleanup deploy, the old `RAZORPAY_*`, `PUSHER_*`, `NEXT_PUBLIC_PUSHER_*`,
+  `UPSTASH_REDIS_REST_*` and `QSTASH_*` variables can be removed from Render.
 
 ---
 
@@ -740,7 +708,8 @@ pnpm test && pnpm check-types && pnpm lint && pnpm build
 
 | Document | What's inside |
 |----------|---------------|
-| **[ARCHITECTURE.md](./ARCHITECTURE.md)** | Request lifecycles, package boundaries, the durability model, AI review scoring, and the Copilot context pipeline |
+| **[ARCHITECTURE.md](./ARCHITECTURE.md)** | Request lifecycles, package boundaries, the durability model, AI review scoring, and the repo-context pipeline |
+| **[docs/test-scenarios.md](./docs/test-scenarios.md)** | Five manual test scenarios, including the full "build an app with Velocity" flow |
 | **[CONTRIBUTING.md](./CONTRIBUTING.md)** | Local setup, conventions, where code goes, database changes, and the quality gates |
 | **[SECURITY.md](./SECURITY.md)** | Security model and how to report a vulnerability |
 
@@ -753,6 +722,6 @@ humans keeping the wheel. 🚀
 
 📖 [Architecture](./ARCHITECTURE.md) · 🤝 [Contributing](./CONTRIBUTING.md) · 🔐 [Security](./SECURITY.md)
 
-Built with Next.js · tRPC · Drizzle · Inngest · OpenAI · GitHub · Razorpay
+Built with Next.js · tRPC · Drizzle · Inngest · OpenAI · GitHub
 
 </div>

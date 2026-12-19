@@ -2,7 +2,7 @@
 
 This document goes a level deeper than the [README](./README.md) on how VelocityAI is
 put together — the request lifecycle, package boundaries, the AI/durability model,
-the Copilot repo-context pipeline, and the security model.
+the coding agent and repo-context pipeline, and the security model.
 
 > **One deployable.** VelocityAI is a single Next.js application. The "backend" is the
 > set of Route Handlers under `apps/web/app/api/**` plus the shared `@repo/trpc`
@@ -31,8 +31,8 @@ the Copilot repo-context pipeline, and the security model.
 ```
 
 External systems the app talks to: **OpenAI** (AI SDK), **Inngest** (durable jobs),
-**GitHub App** (Octokit), **Razorpay** (billing), **Pusher** (real-time), **Resend**
-(email).
+**GitHub App** (Octokit), the user's own **OpenAI / Anthropic / Google** key for the
+coding agent, and **Resend** (email).
 
 ---
 
@@ -40,9 +40,9 @@ External systems the app talks to: **OpenAI** (AI SDK), **Inngest** (durable job
 
 | Package | Responsibility | May import |
 |---------|----------------|------------|
-| `apps/web` | UI, Route Handlers, server actions, AI agents, integrations (Octokit, Pusher, Razorpay, Resend) | every `@repo/*` package |
+| `apps/web` | UI, Route Handlers, server actions, AI agents, integrations (Octokit, Resend) | every `@repo/*` package |
 | `@repo/trpc` | Type-safe API router, access-level procedures | `@repo/database`, `@repo/services` |
-| `@repo/services` | **Pure, unit-tested domain logic** (workflow rules, deterministic review/agents, billing math) | `@repo/database` (types only) |
+| `@repo/services` | **Pure, unit-tested domain logic** (workflow rules, deterministic review/agents) | `@repo/database` (types only) |
 | `@repo/database` | Drizzle schema + Postgres client, migrations | — |
 | `@repo/logger`, `@repo/eslint-config`, `@repo/typescript-config` | Cross-cutting tooling | — |
 
@@ -90,10 +90,10 @@ GitHub → POST /api/github/webhook  (verify x-hub-signature-256)
    → enqueue Inngest "github/pull_request.review_requested"
         └─ if Inngest unreachable → run review INLINE (fallback)
    → review pipeline (features/github/review.ts):
-        consume 1 AI-review credit  → fetch per-file patches + commits
+        fetch per-file patches + commits
         → qa-reviewer (per-criterion scoring) → persist review_cycle + review_issue
         → post a comment back to the PR
-   → on PR merge → refresh repo_context (Copilot stays current)
+   → on PR merge → refresh repo_context (the agent stays current)
 ```
 
 ---
@@ -106,13 +106,23 @@ calls aren't repeated unnecessarily.
 
 | Function | Trigger | Notes |
 |----------|---------|-------|
-| `generate-prd` | `feature/clarification-complete` | Idempotent; never overwrites an approved PRD |
-| `generate-tasks` | `prd/approved` | Auto-assigns by member specialty; recomputes estimate |
+| `generate-prd` | `feature/clarification-complete` | Idempotent; never overwrites an approved PRD; `retries: 2`; `onFailure` → `clarifying` |
+| `generate-tasks` | `prd/approved` | Auto-assigns by member specialty; recomputes estimate; `retries: 2` |
 | `generate-tasks-on-failure` | `inngest/function.failed` | Reverts feature to `prd_ready` on failure |
-| `review-pull-request` | `github/pull_request.review_requested` | Spends a credit; `ReviewCreditError` is terminal (no retry/re-charge) |
+| `review-pull-request` | `github/pull_request.review_requested` | Runs the shared review pipeline |
 
-The webhook→Inngest path always has an **inline fallback** so a review never silently
-drops when the dev Inngest server is offline.
+**Inline fallback.** Every event has a way to run without Inngest:
+
+```text
+tRPC mutation → ctx.emit = dispatchEvent  (features/inngest/dispatch.ts)
+   → inngest.send(event)
+        └─ throws → after(() => runGeneratePrd / runGenerateTasks(data, inlineStep))
+                       └─ fails → markPrdGenerationFailed / markTaskGenerationFailed
+GitHub webhook → inngest.send(...)  └─ throws → runReviewForPullRequest() inline
+```
+
+`inlineStep` (`features/inngest/step.ts`) runs each `step.run` once, in order, with a
+JSON round-trip so the job sees the same shapes as under Inngest.
 
 ---
 
@@ -128,29 +138,31 @@ computes the same met-ratio score and is unit-tested.
 
 ---
 
-## 6. Copilot & repo context
+## 6. Coding agent & repo context
 
-Copilot turns a prompt (build a feature / fix review findings / improve code) into a
-concrete plan plus full file contents, optionally opened as a **draft PR**.
+The Agent (`/agent`) turns a prompt, or a feature's tasks, into a plan plus full file
+contents and commits them to the feature's PR.
 
 ```text
-Connect repo ──► buildRepoContext()  (features/copilot/server/repo-context.ts)
+Connect repo ──► buildRepoContext()  (features/repo-context/repo-context.ts)
    walk git tree → pick high-priority files → 1 AI summarize call
    → upsert repo_context { overview, stack, tree[], summaries{}, lastSha }
 
-Prompt ──► generateImplementation()  (features/copilot/server/agent.ts)
-   load repo_context (+ PRD / open review findings if a feature is selected)
-   → 1 AI call → { plan[], files[{path, action, content, rationale}], notes }
-   → shown in-app; openDraftPrAction() commits files via the git data API
-       (blob → tree → commit → ref → draft PR)
+Prompt ──► POST /api/agent/stream  (features/agent/server/run.ts + engine.ts)
+   load the user's key (agent_provider_key), repo_context, PRD + selected tasks
+   → streamText with the chosen provider → plan JSON streamed to the client
+   → "Raise PR" commits files via the git data API on feature/<slug>
+       (new PR, or another commit on the feature's existing PR)
+
+Reviews page ──► "Fix with Agent" → /agent?prompt=<open findings>&repo=…&feature=…
 
 PR merged ──► refreshRepoContextIfStale()  (rebuilds only if head sha changed)
 ```
 
 Storage is a **structured summary snapshot** (one `repo_context` row per repo), not a
-vector store — cheap, no extra infrastructure, refreshed after each merged PR. Copilot
-runs through **server actions** (it needs the AI SDK + Octokit, which live in
-`apps/web`), each guarded by an org-ownership check on the target repo.
+vector store. One request streams a whole run, so the app assumes a long-lived Node
+server (Render or local); a serverless host with a short time limit would cut long runs
+off.
 
 ---
 
@@ -158,10 +170,10 @@ runs through **server actions** (it needs the AI SDK + Octokit, which live in
 
 - Every domain table carries an `organization_id`; queries are scoped through
   `orgProcedure` / explicit org checks.
-- Pusher private channels (`private-org-{id}`) are authorized against real DB
-  membership in `/api/pusher/auth`.
-- Inbound provider webhooks are **idempotent** via the `processed_webhook_event`
-  ledger (keyed by the provider event id).
+- One workspace is created per user on first sign-in; creating more organizations is
+  not offered in the UI. Invites and roles still work for a small team.
+- There is no push channel: lists poll while background jobs run
+  (`lib/background-refresh.ts`).
 - Migrations are generated from the Drizzle schema (`pnpm db:generate`) and applied
   with `pnpm db:migrate`.
 
@@ -173,7 +185,7 @@ runs through **server actions** (it needs the AI SDK + Octokit, which live in
 |--------------|-----------|
 | Add a typed API procedure | `packages/trpc/server/routes/**` |
 | Change domain rules (testable) | `packages/services/shipflow/**` |
-| Touch an AI agent | `apps/web/features/ai/**`, `apps/web/features/copilot/server/**` |
+| Touch an AI agent | `apps/web/features/ai/**`, `apps/web/features/agent/**`, `apps/web/features/repo-context/**` |
 | Add a background job | `apps/web/features/inngest/functions/**` |
 | Edit the schema | `packages/database/models/shipflow.ts` → `pnpm db:generate` |
 | Adjust auth/route protection | `apps/web/middleware.ts`, `apps/web/features/auth/**` |
