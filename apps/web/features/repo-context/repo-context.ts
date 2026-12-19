@@ -1,6 +1,6 @@
 import "server-only";
 
-import { openai } from "../../../lib/ai";
+import { openai } from "@/lib/ai";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 
@@ -44,7 +44,7 @@ const summarySchema = z.object({
 
 /**
  * Read a connected repo from GitHub, summarize it with one AI call, and upsert a
- * compact snapshot into repo_context. This is the repo-wide context the Copilot
+ * compact snapshot into repo_context. This is the repo-wide context the coding agent
  * agent reasons over. Refreshed on connect and after each PR.
  */
 export async function buildRepoContext(repositoryId: string): Promise<RepoContext> {
@@ -255,7 +255,7 @@ export async function refreshRepoContextIfStale(repositoryId: string): Promise<v
   }
 }
 
-/** Render the stored context into a compact prompt block for the Copilot agent. */
+/** Render the stored context into a compact prompt block for the coding agent. */
 export function formatContextForPrompt(context: RepoContext): string {
   const summaryLines = Object.entries(context.summaries)
     .map(([path, summary]) => `- ${path}: ${summary}`)

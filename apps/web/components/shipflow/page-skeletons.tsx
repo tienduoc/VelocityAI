@@ -430,30 +430,6 @@ export function SettingsPageSkeleton() {
   );
 }
 
-/** ───────────────────────── Copilot ───────────────────────── */
-
-/** Full copilot-page skeleton (header + repo/prompt form card). */
-export function CopilotPageSkeleton() {
-  return (
-    <div className="space-y-6">
-      <PageHeaderSkeleton />
-      <div className="space-y-4 border border-border bg-card p-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {skeletonKeys(2, "copilot-field").map((key) => (
-            <div key={key} className="space-y-1.5">
-              <Bar className="h-2.5 w-24" />
-              <Bar className="h-9 w-full" />
-            </div>
-          ))}
-        </div>
-        <Bar className="h-10 w-full" />
-        <Bar className="h-28 w-full" />
-        <Bar className="h-9 w-32" />
-      </div>
-    </div>
-  );
-}
-
 /** Generic content-area skeleton — the group-level fallback for pages that
  *  don't ship their own loading.tsx (renders inside the real shell). */
 export function ContentSkeleton() {

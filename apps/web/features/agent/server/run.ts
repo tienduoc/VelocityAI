@@ -16,7 +16,7 @@ import {
   buildRepoContext,
   getRepoContext,
   type RepoContext,
-} from "@/features/copilot/server/repo-context";
+} from "@/features/repo-context/repo-context";
 import { getFeatureBranchFiles } from "@/features/github/server/branch-files";
 import { getLinkedOpenPr, type LinkedOpenPr } from "@/features/github/server/linked-pr";
 

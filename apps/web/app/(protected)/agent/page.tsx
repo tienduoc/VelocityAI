@@ -675,6 +675,13 @@ function useAgentContextSettings(activeProjectId?: string | null) {
     } catch {
       // malformed / unavailable storage
     }
+    // A link such as "Fix with Agent" on the reviews page can preselect the
+    // repo and feature; it wins over the last-used context.
+    const params = new URLSearchParams(window.location.search);
+    const urlRepo = params.get("repo");
+    const urlFeature = params.get("feature");
+    if (urlRepo) setRepoId(urlRepo);
+    if (urlRepo || urlFeature !== null) setFeatureId(urlFeature ?? "");
     setHydrated(true);
   }, []);
 
@@ -1254,6 +1261,20 @@ export default function AgentPage() {
     messages,
     setKeysOpen,
   });
+
+  // Prefill the composer from ?prompt= (used by "Fix with Agent" and the
+  // assistant's hand-off), then drop the query so a reload doesn't refill it.
+  const prefilledRef = useRef(false);
+  useEffect(() => {
+    if (prefilledRef.current) return;
+    prefilledRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const prefill = params.get("prompt");
+    if (prefill) editPrompt(prefill);
+    if (params.has("prompt") || params.has("repo") || params.has("feature")) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [editPrompt]);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {

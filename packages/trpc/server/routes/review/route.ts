@@ -94,6 +94,7 @@ export const reviewRouter = router({
           prNumber: pullRequests.number,
           prUrl: pullRequests.githubPrUrl,
           repoFullName: pullRequests.repoFullName,
+          repositoryId: repositories.id,
         })
         .from(reviewCycles)
         .innerJoin(pullRequests, eq(reviewCycles.pullRequestId, pullRequests.id))
@@ -119,6 +120,7 @@ export const reviewRouter = router({
         prNumber: row.prNumber,
         prUrl: row.prUrl,
         repoFullName: row.repoFullName,
+        repositoryId: row.repositoryId,
         issues,
       };
     }),

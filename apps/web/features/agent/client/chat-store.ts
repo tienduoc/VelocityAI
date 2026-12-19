@@ -5,11 +5,7 @@ import { parsePartialJson } from "ai";
 import { toast } from "sonner";
 
 import type { AgentPlan, PartialAgentPlan } from "../plan-schema";
-import {
-  ERROR_SENTINEL,
-  PAUSE_SENTINEL,
-  RUN_ID_HEADER,
-} from "../stream-protocol";
+import { ERROR_SENTINEL } from "../stream-protocol";
 
 /**
  * Module-level chat store for the Agent page. Lives OUTSIDE React on purpose:
@@ -17,11 +13,9 @@ import {
  * component unmounts, the store doesn't), and conversations are persisted to
  * localStorage so nothing is lost on route changes or reloads.
  *
- * Runs are resumable. Long generations are split into serverless segments
- * (Hobby caps each invocation at 300s); when a segment `paused`s, the client
- * POSTs /api/agent/stream/continue to resume it, chaining until done. The active
- * run is mirrored to localStorage so a full page reload can reconnect to it via
- * /api/agent/stream/status instead of losing the work.
+ * Each run is one streamed request to /api/agent/stream. A full page reload
+ * during a run stops it (the app runs on a long-lived server, not serverless,
+ * so no resume-across-invocations is needed).
  */
 
 export type ChatMessage =
@@ -68,8 +62,8 @@ export type AgentRunPayload = {
 };
 
 const STORAGE_KEY = "VelocityAI.agent.chats.v1";
-// Mirror of the in-flight run so a reload can reconnect to it.
-const ACTIVE_KEY = "VelocityAI.agent.activerun.v1";
+// Older builds mirrored the in-flight run here for reload recovery; cleared on load.
+const LEGACY_ACTIVE_KEY = "VelocityAI.agent.activerun.v1";
 const EMPTY: AgentChatState = { sessions: [], activeId: null, run: null };
 
 const uid = () =>
@@ -127,43 +121,6 @@ function subscribe(listener: () => void) {
 /** React binding — re-renders on any chat/run change. */
 export function useAgentChat(): AgentChatState {
   return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY);
-}
-
-// ---------------------------------------------------------------------------
-// Active-run mirror (for reload recovery)
-// ---------------------------------------------------------------------------
-
-type ActiveRun = {
-  runId: string;
-  sessionId: string;
-  payload: AgentRunPayload;
-  /** Best-effort snapshot of the JSON produced so far. */
-  jsonText: string;
-};
-
-function saveActive(active: ActiveRun) {
-  try {
-    localStorage.setItem(ACTIVE_KEY, JSON.stringify(active));
-  } catch {
-    /* text can be large; a failed mirror just means no reload recovery */
-  }
-}
-
-function clearActive() {
-  try {
-    localStorage.removeItem(ACTIVE_KEY);
-  } catch {
-    /* ignore */
-  }
-}
-
-function loadActive(): ActiveRun | null {
-  try {
-    const raw = localStorage.getItem(ACTIVE_KEY);
-    return raw ? (JSON.parse(raw) as ActiveRun) : null;
-  } catch {
-    return null;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -299,7 +256,7 @@ export const agentChatStore = {
     });
 
     abortController = new AbortController();
-    void driveRun(runSessionId, payload, abortController.signal, {});
+    void driveRun(runSessionId, payload, abortController.signal);
     return true;
   },
 };
@@ -315,38 +272,24 @@ type Accumulator = {
   lastParsedAt: number;
 };
 
-type SegmentOutcome = "done" | "paused" | "error" | "cancelled";
+type StreamOutcome = "done" | "error" | "cancelled";
 
-function consumeChunk(
-  chunk: string,
-  acc: Accumulator,
-  inError: boolean,
-): { inError: boolean; paused: boolean } {
+function consumeChunk(chunk: string, acc: Accumulator, inError: boolean): boolean {
   if (inError) {
     acc.errorText = (acc.errorText ?? "") + chunk;
-    return { inError: true, paused: false };
+    return true;
   }
   const errIdx = chunk.indexOf(ERROR_SENTINEL);
   if (errIdx >= 0) {
     acc.jsonText += chunk.slice(0, errIdx);
     acc.errorText = (acc.errorText ?? "") + chunk.slice(errIdx + 1);
-    return { inError: true, paused: false };
-  }
-  const pauseIdx = chunk.indexOf(PAUSE_SENTINEL);
-  if (pauseIdx >= 0) {
-    acc.jsonText += chunk.slice(0, pauseIdx);
-    return { inError: false, paused: true };
+    return true;
   }
   acc.jsonText += chunk;
-  return { inError: false, paused: false };
+  return false;
 }
 
-async function updateLivePlan(
-  acc: Accumulator,
-  sessionId: string,
-  onProgress: () => void,
-  force: boolean,
-) {
+async function updateLivePlan(acc: Accumulator, sessionId: string, force: boolean) {
   const now = Date.now();
   if (!force && now - acc.lastParsedAt < 150) return;
   acc.lastParsedAt = now;
@@ -358,7 +301,6 @@ async function updateLivePlan(
       if (s.run?.sessionId === sessionId) {
         setState({ ...s, run: { sessionId, livePlan: acc.latest } }, { skipPersist: true });
       }
-      onProgress();
     }
   } catch {
     /* ignore parse errors during streaming */
@@ -366,47 +308,35 @@ async function updateLivePlan(
 }
 
 /**
- * Read one streamed segment into the accumulator, returning how it ended.
- * The body is raw JSON text; a trailing ERROR/PAUSE sentinel (never valid
- * inside JSON) signals a failed or resumable end.
+ * Read the streamed body into the accumulator. The body is raw JSON text; a
+ * trailing ERROR sentinel (never valid inside JSON) signals a failed run.
  */
-async function readSegment(
+async function readStream(
   response: Response,
   acc: Accumulator,
   sessionId: string,
-  onProgress: () => void,
   signal: AbortSignal,
-): Promise<SegmentOutcome> {
+): Promise<StreamOutcome> {
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
-  let paused = false;
   let inError = false;
 
   try {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      const chunk = decoder.decode(value, { stream: true });
-      const res = consumeChunk(chunk, acc, inError);
-      inError = res.inError;
-      paused = res.paused;
-      if (paused) {
-        await updateLivePlan(acc, sessionId, onProgress, true);
-        break;
-      }
-      if (!inError) {
-        void updateLivePlan(acc, sessionId, onProgress, false);
-      }
+      inError = consumeChunk(decoder.decode(value, { stream: true }), acc, inError);
+      if (!inError) void updateLivePlan(acc, sessionId, false);
     }
-    await updateLivePlan(acc, sessionId, onProgress, true);
+    await updateLivePlan(acc, sessionId, true);
   } catch {
+    await updateLivePlan(acc, sessionId, true);
     if (signal.aborted) return "cancelled";
-    await updateLivePlan(acc, sessionId, onProgress, true);
-    return "paused";
+    acc.errorText ??= "The connection to the agent was interrupted.";
+    return "error";
   }
 
-  if (inError) return "error";
-  return paused ? "paused" : "done";
+  return inError ? "error" : "done";
 }
 
 function finalizeRun(
@@ -415,7 +345,6 @@ function finalizeRun(
   acc: Accumulator,
   cancelled: boolean,
 ) {
-  clearActive();
   const s = getSnapshot();
   const plan = normalizePlan(acc.latest);
   // Keep whatever was generated — a failed or cancelled run must never wipe
@@ -444,222 +373,37 @@ function finalizeRun(
   }
 }
 
-async function seedInitialState(sessionId: string, acc: Accumulator) {
-  if (!acc.jsonText) return;
-  try {
-    const { value } = await parsePartialJson(acc.jsonText);
-    if (value && typeof value === "object") {
-      acc.latest = value as PartialAgentPlan;
-      const s = getSnapshot();
-      if (s.run?.sessionId === sessionId) {
-        setState({ ...s, run: { sessionId, livePlan: acc.latest } }, { skipPersist: true });
-      }
-    }
-  } catch {
-    /* keep going — the segment will re-parse */
-  }
-}
+/** Run one generation: POST the payload, stream the plan, then finalize. */
+async function driveRun(sessionId: string, payload: AgentRunPayload, signal: AbortSignal) {
+  const acc: Accumulator = { jsonText: "", latest: {}, errorText: null, lastParsedAt: 0 };
+  let cancelled = false;
 
-async function fetchStreamResponse(
-  mode: "start" | "continue",
-  payload: AgentRunPayload,
-  runId: string | null,
-  signal: AbortSignal,
-): Promise<{ ok: true; response: Response } | { ok: false; error?: string; cancelled: boolean }> {
   try {
-    const url = mode === "start" ? "/api/agent/stream" : "/api/agent/stream/continue";
-    const body = mode === "start" ? payload : { ...payload, runId };
-    const response = await fetch(url, {
+    const response = await fetch("/api/agent/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify(payload),
       signal,
     });
     if (!response.ok || !response.body) {
       const err = (await response.json().catch(() => null)) as { error?: string } | null;
-      return { ok: false, error: err?.error ?? "The agent run failed.", cancelled: false };
+      acc.errorText = err?.error ?? "The agent run failed.";
+    } else {
+      cancelled = (await readStream(response, acc, sessionId, signal)) === "cancelled";
     }
-    return { ok: true, response };
   } catch {
-    const cancelled = signal.aborted;
-    const error = (!cancelled && !runId) ? "Network error — couldn't reach the agent." : undefined;
-    return { ok: false, error, cancelled };
-  }
-}
-
-type SegmentResult =
-  | { action: "break"; cancelled: boolean; errorText?: string }
-  | { action: "continue"; runId: string };
-
-async function executeRunSegment(
-  mode: "start" | "continue",
-  payload: AgentRunPayload,
-  runId: string | null,
-  sessionId: string,
-  acc: Accumulator,
-  mirror: (force?: boolean) => void,
-  signal: AbortSignal,
-): Promise<SegmentResult> {
-  const res = await fetchStreamResponse(mode, payload, runId, signal);
-  if (!res.ok) {
-    return { action: "break", cancelled: res.cancelled, errorText: res.error };
+    if (signal.aborted) cancelled = true;
+    else acc.errorText = "Network error — couldn't reach the agent.";
   }
 
-  const headerRunId = res.response.headers.get(RUN_ID_HEADER);
-  const currentRunId = headerRunId ?? runId;
-  mirror(true);
-
-  const outcome = await readSegment(res.response, acc, sessionId, () => mirror(), signal);
-  mirror(true);
-
-  if (outcome === "cancelled") {
-    return { action: "break", cancelled: true };
-  }
-  if (outcome === "error" || outcome === "done") {
-    return { action: "break", cancelled: false };
-  }
-  if (!currentRunId) {
-    return {
-      action: "break",
-      cancelled: false,
-      errorText: acc.errorText ?? "The run was interrupted and can't be resumed.",
-    };
-  }
-  return { action: "continue", runId: currentRunId };
-}
-
-/**
- * Drive a run to completion across however many resumable segments it takes.
- * `opts.runId` + `opts.initialText` resume an existing run (reload recovery);
- * omit them to start fresh.
- */
-async function driveRun(
-  sessionId: string,
-  payload: AgentRunPayload,
-  signal: AbortSignal,
-  opts: { runId?: string; initialText?: string },
-) {
-  const acc: Accumulator = {
-    jsonText: opts.initialText ?? "",
-    latest: {},
-    errorText: null,
-    lastParsedAt: 0,
-  };
-  let runId = opts.runId ?? null;
-  let mode: "start" | "continue" = opts.runId ? "continue" : "start";
-  let cancelled = false;
-
-  let lastMirrorAt = 0;
-  const mirror = (force = false) => {
-    if (!runId) return;
-    const now = Date.now();
-    if (!force && now - lastMirrorAt < 3000) return;
-    lastMirrorAt = now;
-    saveActive({ runId, sessionId, payload, jsonText: acc.jsonText });
-  };
-
-  await seedInitialState(sessionId, acc);
-
-  while (!signal.aborted) {
-    const result = await executeRunSegment(mode, payload, runId, sessionId, acc, mirror, signal);
-    if (result.action === "break") {
-      cancelled = result.cancelled;
-      if (result.errorText) acc.errorText = result.errorText;
-      break;
-    }
-    runId = result.runId;
-    mode = "continue";
-  }
-
-  if (signal.aborted) {
-    cancelled = true;
-  }
-
+  if (signal.aborted) cancelled = true;
   finalizeRun(sessionId, payload, acc, cancelled);
 }
 
-// ---------------------------------------------------------------------------
-// Reload recovery
-// ---------------------------------------------------------------------------
-
-/**
- * On load, reconnect to a run that was interrupted by a reload/navigation.
- * Reads the server-side state: a `paused`/`running` run is resumed via the
- * continue loop; a `done` run is finalized from its stored text; an expired run
- * falls back to whatever text we mirrored locally so nothing visible is lost.
- */
-async function resumeActiveRun() {
-  const active = loadActive();
-  if (!active) return;
-
-  const s = getSnapshot();
-  // Already have a live run, or the session is gone — nothing to reconnect to.
-  if (s.run) return;
-  if (!s.sessions.some((session) => session.id === active.sessionId)) {
-    clearActive();
-    return;
-  }
-
-  let status: string | undefined;
-  let text = active.jsonText ?? "";
-  try {
-    const res = await fetch(`/api/agent/stream/status?runId=${encodeURIComponent(active.runId)}`);
-    if (res.ok) {
-      const data = (await res.json()) as { status?: string; text?: string };
-      status = data.status;
-      if (typeof data.text === "string" && data.text.length >= text.length) text = data.text;
-    }
-  } catch {
-    // Couldn't reach the server — leave the mirror in place to retry next load.
-    return;
-  }
-
-  if (status === undefined) return; // request failed softly; retry next load.
-
-  if (status === "done" || status === "expired" || status === "error") {
-    // Finalize from whatever text we have; no more generation is coming.
-    clearActive();
-    try {
-      const { value } = await parsePartialJson(text);
-      const plan = normalizePlan((value as PartialAgentPlan) ?? {});
-      if (planHasContent(plan)) {
-        const snap = getSnapshot();
-        setState({
-          ...snap,
-          sessions: touchSession(snap.sessions, active.sessionId, (session) => ({
-            ...session,
-            messages: [
-              ...session.messages,
-              {
-                id: uid(),
-                role: "assistant" as const,
-                plan,
-                featureId: active.payload.featureId,
-                ...(status === "done" ? {} : { cancelled: true }),
-              },
-            ],
-          })),
-        });
-      }
-    } catch {
-      /* nothing parseable — drop it */
-    }
-    return;
-  }
-
-  // paused / running → resume the continue loop from the server's text.
-  const snap = getSnapshot();
-  setState({ ...snap, run: { sessionId: active.sessionId, livePlan: {} } });
-  abortController = new AbortController();
-  void driveRun(active.sessionId, active.payload, abortController.signal, {
-    runId: active.runId,
-    initialText: text,
-  });
-}
-
 if (typeof window !== "undefined") {
-  // Kick reload recovery once, after the module (and localStorage) are ready.
-  queueMicrotask(() => {
-    void resumeActiveRun();
-  });
+  try {
+    localStorage.removeItem(LEGACY_ACTIVE_KEY);
+  } catch {
+    /* storage unavailable */
+  }
 }
