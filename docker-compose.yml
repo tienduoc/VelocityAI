@@ -17,13 +17,24 @@ services:
       timeout: 5s
       retries: 5
 
+  # Self-hosted Inngest server (`inngest start`) instead of the dev server: queue and
+  # run state persist to SQLite in the inngest_data volume, and every request is
+  # signed with INNGEST_SIGNING_KEY, same as Inngest Cloud. It re-syncs the app
+  # every 60s, so it picks the app up even when `pnpm dev` starts after it.
   inngest:
     image: inngest/inngest:latest
     restart: unless-stopped
     container_name: shipflow-inngest
-    command: inngest dev -u http://host.docker.internal:3000/api/inngest --no-poll
+    command: inngest start -u http://host.docker.internal:3000/api/inngest --sqlite-dir /data --poll-interval 60
+    environment:
+      INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY:?set INNGEST_EVENT_KEY in .env}
+      # Hex with an even length: setup.sh generates one, or `openssl rand -hex 32`.
+      INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:?set INNGEST_SIGNING_KEY in .env}
     ports:
-      - "8288:8288"
+      # Dashboard + event API. Bound to localhost only: don't expose it publicly.
+      - "127.0.0.1:8288:8288"
+    volumes:
+      - inngest_data:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -31,3 +42,4 @@ services:
 
 volumes:
   pg_data:
+  inngest_data:

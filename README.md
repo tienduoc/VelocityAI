@@ -330,12 +330,17 @@ github/pull_request.review_requested ──► review-pull-request ──► rev
 
 ### Local Inngest
 
-`docker-compose.yml` ships an `inngest dev` container pointed at
-`http://host.docker.internal:3000/api/inngest`. Because the container can't reach the
-host's `localhost`, the app advertises itself via **`INNGEST_SERVE_ORIGIN`**
-(`http://host.docker.internal:3000`) — this is unset in production, where Inngest infers
-the real origin from the request. The Inngest dev dashboard runs at
-**<http://localhost:8288>**.
+`docker-compose.yml` runs the **self-hosted Inngest server** (`inngest start`) rather
+than the dev server: the queue and run state persist to SQLite in the `inngest_data`
+volume, and requests are signed with `INNGEST_SIGNING_KEY`, just like Inngest Cloud. The
+app reaches it through `INNGEST_BASE_URL=http://localhost:8288` with `INNGEST_DEV=0`,
+sharing the container's `INNGEST_EVENT_KEY` / `INNGEST_SIGNING_KEY` (the signing key must
+be hex with an even length; `setup.sh` generates one). Because the container can't reach
+the host's `localhost`, the app advertises itself via **`INNGEST_SERVE_ORIGIN`**
+(`http://host.docker.internal:3000`), and the server re-syncs the app every 60 s, so
+start order doesn't matter. In production on Inngest Cloud, leave `INNGEST_BASE_URL` and
+`INNGEST_SERVE_ORIGIN` unset. The dashboard runs at **<http://localhost:8288>**, bound to
+localhost only.
 
 ---
 
@@ -612,7 +617,7 @@ local spin-up you can keep `SHIPFLOW_DEMO_AUTH=true` and `SKIP_ENV_VALIDATION=1`
 ### 3. Start infrastructure (Postgres + Inngest)
 
 ```bash
-docker compose up -d        # Postgres on :5432, Inngest dev UI on :8288
+docker compose up -d        # Postgres on :5432, self-hosted Inngest + UI on :8288
 pnpm db:migrate             # apply the schema
 ```
 
@@ -648,10 +653,11 @@ OPENAI_API_KEY=replace-me
 OPENAI_MODEL=gpt-4o-mini
 
 # ── Inngest (durable workflows) ───────────────────────
-INNGEST_EVENT_KEY=replace-me
-INNGEST_SIGNING_KEY=replace-me
+INNGEST_DEV=0                                    # talk to the self-hosted server, not the dev server
+INNGEST_BASE_URL=http://localhost:8288           # local only; unset in prod (Inngest Cloud)
+INNGEST_EVENT_KEY=local-dev-event-key            # prod: your Inngest Cloud event key
+INNGEST_SIGNING_KEY=replace-with-hex             # openssl rand -hex 32; prod: Inngest Cloud key
 INNGEST_SERVE_ORIGIN=http://host.docker.internal:3000   # local Docker only; unset in prod
-INNGEST_DEV=
 
 # ── Auth providers ────────────────────────────────────
 GITHUB_CLIENT_ID=replace-me
@@ -729,7 +735,7 @@ pnpm test && pnpm check-types && pnpm lint && pnpm build
 - **Production:** **<https://my-ai-code-reviewer.onrender.com>** — a single Next.js deployment that serves the
   UI, the tRPC API, all webhook handlers, and the Inngest endpoint from one origin.
 - Set `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` to `https://my-ai-code-reviewer.onrender.com`, **leave
-  `INNGEST_SERVE_ORIGIN` unset** (Inngest infers the origin), and provide the production
+  `INNGEST_SERVE_ORIGIN` and `INNGEST_BASE_URL` unset** (Inngest Cloud infers the origin), and provide the production
   keys for OpenAI, Inngest, the GitHub App, Razorpay, Pusher, and Resend.
 - Point the **GitHub App webhook** at `https://my-ai-code-reviewer.onrender.com/api/github/webhook` and the
   **Razorpay webhook** at `https://my-ai-code-reviewer.onrender.com/api/razorpay/webhook`.

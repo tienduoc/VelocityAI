@@ -18,7 +18,7 @@ follow, and how to get a change merged. For the big picture, read
 ```bash
 pnpm install
 ./setup.sh                 # .env.example → .env, symlinked into each package
-docker compose up -d       # Postgres :5432, Inngest dev UI :8288
+docker compose up -d       # Postgres :5432, self-hosted Inngest + UI :8288
 pnpm db:migrate            # apply the schema
 pnpm dev                   # turbo dev + ngrok tunnel (GitHub webhooks)
 # or: pnpm dev:app         # without the tunnel

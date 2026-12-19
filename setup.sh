@@ -5,6 +5,10 @@ if [[ -f ".env" ]]; then
 else
   echo ".env file does not exist."
   cp .env.example .env
+  # The self-hosted Inngest server and the app share a hex signing key.
+  key=$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")
+  sed "s/^INNGEST_SIGNING_KEY=.*/INNGEST_SIGNING_KEY=$key/" .env > .env.tmp && mv .env.tmp .env
+  echo "Generated INNGEST_SIGNING_KEY for the local Inngest server."
 fi
 
 for dir in apps/* packages/*; do
