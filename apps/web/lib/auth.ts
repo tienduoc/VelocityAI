@@ -1,7 +1,6 @@
 import { db } from "@repo/database";
 import {
   accountsTable as accounts,
-  deviceCodesTable as deviceCodes,
   invitations,
   members,
   organizations,
@@ -12,7 +11,7 @@ import {
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { bearer, deviceAuthorization, organization } from "better-auth/plugins";
+import { organization } from "better-auth/plugins";
 
 const isDev = process.env["NODE_ENV"] === "development";
 if (isDev) {
@@ -22,9 +21,6 @@ const appUrl = isDev
   ? "http://localhost:3000"
   : (process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000");
 
-// Only the VelocityAI CLI may drive the device-authorization flow.
-export const CLI_CLIENT_ID = "VelocityAI-cli";
-
 const authSchema = {
   user: users,
   session: sessions,
@@ -33,7 +29,6 @@ const authSchema = {
   organization: organizations,
   member: members,
   invitation: invitations,
-  deviceCode: deviceCodes,
 };
 
 export const auth = betterAuth({
@@ -83,23 +78,6 @@ export const auth = betterAuth({
   },
   plugins: [
     organization(),
-    // Terminal CLI auth: OAuth 2.0 Device Authorization Grant (RFC 8628).
-    // The CLI opens the browser to `verificationUri` where a signed-in user
-    // approves the shown code; the CLI then polls `/device/token` for a token.
-    deviceAuthorization({
-      expiresIn: "30m",
-      interval: "5s",
-      verificationUri: `${appUrl}/device`,
-      validateClient: (clientId) => clientId === CLI_CLIENT_ID,
-      // The plugin's option validator marks `schema` as required (a Zod v4
-      // quirk: a bare z.custom() rejects `undefined`), so pass an empty schema
-      // override to keep the default model/field mapping.
-      schema: {},
-    }),
-    // Lets the device-token session be sent as `Authorization: Bearer <token>`,
-    // so `auth.api.getSession({ headers })` authenticates CLI requests with no
-    // changes to the tRPC context.
-    bearer(),
     nextCookies(),
   ],
 });

@@ -3,8 +3,6 @@ import { Instrument_Serif, Space_Grotesk } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
 import { GlobalProviders } from "~/providers/global";
-import { AnimatedBackground } from "~/components/animated-background";
-import { SmoothScroll } from "~/components/smooth-scroll";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",
@@ -54,8 +52,6 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} ${spaceGrotesk.variable} ${instrumentSerif.variable} relative min-h-screen bg-background text-foreground antialiased selection:bg-primary/25 selection:text-foreground`}>
-        <AnimatedBackground />
-        <SmoothScroll />
         <GlobalProviders>
           <div className="relative z-10 flex min-h-screen flex-col">
             {children}

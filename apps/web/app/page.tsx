@@ -1,10 +1,9 @@
-import { getServerSession } from "@/features/auth/session";
 import { redirect } from "next/navigation";
-import { LandingPage } from "./_components/landing-page";
+
+import { getServerSession } from "@/features/auth/session";
+import { SIGN_IN_PATH } from "@/features/auth/utils";
 
 export default async function Home() {
   const session = await getServerSession();
-  if (session) redirect("/projects");
-
-  return <LandingPage />;
+  redirect(session ? "/projects" : SIGN_IN_PATH);
 }

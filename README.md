@@ -111,7 +111,7 @@ so they survive retries, timeouts, and redeploys.
 | **Validation** | Zod | 4.3 |
 | **Styling** | Tailwind CSS 4 + shadcn/Radix UI primitives | 4.1 |
 | **Data fetching** | TanStack Query (via tRPC) | latest |
-| **Animation** | Framer Motion, Lenis, Embla, Recharts | latest |
+| **Animation** | Framer Motion | latest |
 | **CI** | GitHub Actions | — |
 
 ---
@@ -203,7 +203,6 @@ VelocityAI/
 │   ├── eslint-config/             # Shared lint config
 │   └── typescript-config/         # Shared tsconfig presets
 │
-├── docs/ui/                       # Design notes (landing-page.md)
 ├── docker-compose.yml             # Local Postgres + Inngest dev server
 ├── turbo.json                     # Task graph + globalEnv (env source of truth)
 ├── pnpm-workspace.yaml
@@ -239,7 +238,8 @@ frontend**. Every route below is a Next.js Route Handler (`app/api/**/route.ts`)
 
 | Route | Group | Description |
 |-------|-------|-------------|
-| `/` | public | Marketing landing page |
+| `/` | public | Redirects to `/projects` when signed in, otherwise to `/sign-in` |
+| `/privacy` · `/terms` · `/account-deletion` | public | Legal pages |
 | `/sign-in` | auth | Email/password + GitHub + Google sign-in |
 | `/dashboard` | protected | Org workspace overview & progress |
 | `/features` · `/features/new` · `/features/[featureId]` | protected | Feature request list, intake, and detail (clarification chat → PRD → tasks) |
