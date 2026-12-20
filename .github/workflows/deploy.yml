@@ -1,0 +1,177 @@
+name: Deploy
+
+# Ships main to your own server (the Docker Compose setup in deploy/).
+# Setup, secrets and variables: docs/self-host.md, section 10.
+#
+# Starts after a green CI run on a push to main, or by hand from the Actions tab
+# (main only). Does nothing until the repository variable DEPLOY_ENABLED is "true".
+#
+#   1. image:  builds the Docker image and pushes it to ghcr.io/<owner>/<repo>
+#   2. deploy: connects to the server over SSH and runs deploy/remote-deploy.sh
+#
+# To roll back, re-run the "deploy" job of an earlier successful Deploy run.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Explicit bash adds -o pipefail, so a failed command in a pipe fails the step.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Build and push image
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - name: Work out image name
+        id: meta
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "::error::Set the repository variable APP_URL (for example https://velocity.example.com). It is built into the app."
+            exit 1
+          fi
+          repo="${GITHUB_REPOSITORY,,}"
+          {
+            echo "sha=$SHA"
+            echo "image=ghcr.io/$repo:sha-$SHA"
+            echo "latest=ghcr.io/$repo:latest"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.sha }}
+
+      - name: Set up QEMU
+        if: ${{ vars.DEPLOY_PLATFORM != '' && vars.DEPLOY_PLATFORM != 'linux/amd64' }}
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: ${{ vars.DEPLOY_PLATFORM || 'linux/amd64' }}
+          tags: |
+            ${{ steps.meta.outputs.image }}
+            ${{ steps.meta.outputs.latest }}
+          # NEXT_PUBLIC_* values are baked into the browser bundle at build time.
+          build-args: |
+            NEXT_PUBLIC_APP_URL=${{ vars.APP_URL }}
+            NEXT_PUBLIC_GITHUB_APP_NAME=${{ vars.NEXT_PUBLIC_GITHUB_APP_NAME }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.sha }}
+          cache-from: type=gha,scope=velocity-app
+          cache-to: type=gha,scope=velocity-app,mode=max
+
+  deploy:
+    name: Deploy to server
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.image.outputs.sha }}
+
+      - name: Check secrets
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          missing=0
+          for name in DEPLOY_SSH_HOST DEPLOY_SSH_USER DEPLOY_SSH_KEY DEPLOY_SSH_KNOWN_HOSTS DEPLOY_PATH; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name is not set (Settings > Secrets and variables > Actions)."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Deploy over SSH
+        env:
+          HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          PORT: ${{ secrets.DEPLOY_SSH_PORT || '22' }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          SHA: ${{ needs.image.outputs.sha }}
+          IMAGE: ${{ needs.image.outputs.image }}
+          RUN_MIGRATIONS: ${{ vars.DEPLOY_RUN_MIGRATIONS != 'false' }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The token travels on stdin ahead of the script, never on a command line.
+          remote_args=$(printf '%q ' "$DEPLOY_PATH" "$SHA" "$IMAGE" "$RUN_MIGRATIONS")
+          {
+            printf 'export GHCR_USER=%q GHCR_TOKEN=%q\n' "$GHCR_USER" "$GHCR_TOKEN"
+            cat deploy/remote-deploy.sh
+          } | ssh -i ~/.ssh/deploy_key -p "$PORT" \
+                -o BatchMode=yes \
+                -o StrictHostKeyChecking=yes \
+                -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+                -o ServerAliveInterval=30 \
+                "$SSH_USER@$HOST" "bash -s -- $remote_args"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

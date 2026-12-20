@@ -706,7 +706,12 @@ Run from the repo root (Turborepo orchestrates each package):
   deterministic domain logic in `packages/services/shipflow/` (workflow, agents,
   code-review, github) and helpers in `apps/web/features` & `lib`.
 - **GitHub Actions** (`.github/workflows/ci.yml`) runs on every PR and push to `main`:
-  installs with a frozen lockfile, then **tests → type-check → lint → build** on Node 22 / pnpm 9.
+  installs with a frozen lockfile, then **tests → type-check → lint → build** on Node 22 / pnpm 9,
+  the **Playwright e2e** suite (Chromium, Firefox, WebKit) in a parallel job, and, on PRs, a
+  Docker image build.
+- **Deploy** (`.github/workflows/deploy.yml`): after a green CI run on `main`, builds the Docker
+  image, pushes it to GHCR and deploys it to your server over SSH. Off until you set it up:
+  see [docs/self-host.md](docs/self-host.md), section 10.
 
 ```bash
 pnpm test && pnpm check-types && pnpm lint && pnpm build
@@ -718,7 +723,8 @@ pnpm test && pnpm check-types && pnpm lint && pnpm build
 
 - **Self-host (your own server):** `deploy/docker-compose.yml` runs the app, Postgres,
   Redis and a self-hosted Inngest server, with an optional Caddy for HTTPS. Step-by-step
-  guide (Vietnamese): [docs/self-host.md](docs/self-host.md).
+  guide (Vietnamese): [docs/self-host.md](docs/self-host.md). Automatic deploys on every merge
+  to `main` with GitHub Actions: section 10 of the same guide.
 - **Production:** **<https://my-ai-code-reviewer.onrender.com>** — a single Next.js deployment that serves the
   UI, the tRPC API, all webhook handlers, and the Inngest endpoint from one origin.
 - Set `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` to `https://my-ai-code-reviewer.onrender.com`, **leave
