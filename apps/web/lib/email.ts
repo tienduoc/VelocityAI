@@ -1,16 +1,38 @@
+import nodemailer, { type Transporter } from "nodemailer";
 import { Resend } from "resend";
 
 import { prdDocumentFilename, type PrdDocumentData } from "@repo/services/shipflow/prd-document";
 import { renderPrdPdf } from "./prd-pdf";
 
-const FROM = process.env.RESEND_FROM_EMAIL ?? "VelocityAI <invites@VelocityAI.in>";
+const FROM =
+  process.env.EMAIL_FROM ?? process.env.RESEND_FROM_EMAIL ?? "VelocityAI <invites@VelocityAI.in>";
 const APP_URL = process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "https://my-ai-code-reviewer.onrender.com";
 
-function getResend() {
-  if (!process.env.RESEND_API_KEY) {
-    throw new Error("RESEND_API_KEY is not configured");
+type MailMessage = {
+  from: string;
+  to: string;
+  subject: string;
+  html: string;
+  attachments?: { filename: string; content: Buffer }[];
+};
+
+let smtp: Transporter | null = null;
+
+/**
+ * Send one email. A self-hosted SMTP server (SMTP_URL, e.g.
+ * smtp://user:pass@mail.example.com:587) is used when set; otherwise Resend
+ * (RESEND_API_KEY). With neither, sending throws, as before.
+ */
+async function sendMail(message: MailMessage) {
+  const smtpUrl = process.env.SMTP_URL;
+  if (smtpUrl) {
+    smtp ??= nodemailer.createTransport(smtpUrl);
+    return smtp.sendMail(message);
   }
-  return new Resend(process.env.RESEND_API_KEY);
+  if (!process.env.RESEND_API_KEY) {
+    throw new Error("No email sender configured: set SMTP_URL or RESEND_API_KEY");
+  }
+  return new Resend(process.env.RESEND_API_KEY).emails.send(message);
 }
 
 export type SendInviteEmailInput = {
@@ -131,7 +153,7 @@ export function sendInviteEmail(input: SendInviteEmailInput) {
 </body>
 </html>`;
 
-  return getResend().emails.send({
+  return sendMail({
     from: FROM,
     to: input.to,
     subject: `${input.inviterName} invited you to ${input.orgName} on VelocityAI`,
@@ -238,7 +260,7 @@ export function sendVerificationCodeEmail(input: SendVerificationCodeEmailInput)
 </body>
 </html>`;
 
-  return getResend().emails.send({
+  return sendMail({
     from: FROM,
     to: input.to,
     subject: `${input.code} is your VelocityAI verification code`,
@@ -381,7 +403,7 @@ export async function sendPrdShareEmail(input: SendPrdShareEmailInput) {
 </body>
 </html>`;
 
-  return getResend().emails.send({
+  return sendMail({
     from: FROM,
     to: input.to,
     subject: `${input.sharedByName} shared the "${doc.featureTitle}" PRD with you`,

@@ -1,3 +1,5 @@
+# Local development only. To run Velocity on your own server, see
+# deploy/docker-compose.yml and docs/self-host.md.
 services:
   postgres:
     image: postgres:15
@@ -17,6 +19,16 @@ services:
       timeout: 5s
       retries: 5
 
+  # Optional: buffers Agent runs so a page reload resumes them (REDIS_URL).
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    container_name: shipflow-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
   inngest:
     image: inngest/inngest:latest
     restart: unless-stopped
@@ -31,3 +43,4 @@ services:
 
 volumes:
   pg_data:
+  redis_data:

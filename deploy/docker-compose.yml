@@ -1,0 +1,160 @@
+# Run all of Velocity on your own server. Step-by-step guide: docs/self-host.md
+#
+#   cd deploy
+#   cp .env.example .env        # then fill in the values
+#   docker compose build
+#   docker compose up -d postgres redis
+#   docker compose run --rm migrate
+#   docker compose up -d
+#
+# Only the app (and the Inngest dashboard) publish ports, and only on 127.0.0.1
+# by default. Put a reverse proxy with HTTPS in front of the app: either your
+# own, or the bundled Caddy (`docker compose --profile caddy up -d`).
+
+name: velocity
+
+x-app-build: &app-build
+  context: ..
+  dockerfile: Dockerfile
+  args:
+    NEXT_PUBLIC_APP_URL: ${APP_URL:?set APP_URL in deploy/.env}
+    NEXT_PUBLIC_GITHUB_APP_NAME: ${NEXT_PUBLIC_GITHUB_APP_NAME:-}
+    NEXT_PUBLIC_API_URL: /api/trpc
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://velocity:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/velocity
+  REDIS_URL: redis://redis:6379/0
+  BETTER_AUTH_URL: ${APP_URL}
+  NEXT_PUBLIC_APP_URL: ${APP_URL}
+  INNGEST_BASE_URL: http://inngest:8288
+  INNGEST_DEV: "0"
+  INNGEST_SERVE_ORIGIN: http://app:3000
+  INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY:?set INNGEST_EVENT_KEY in deploy/.env}
+  INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY:?set INNGEST_SIGNING_KEY in deploy/.env}
+
+services:
+  app:
+    image: velocity-app:latest
+    build: *app-build
+    restart: unless-stopped
+    env_file: .env
+    environment: *app-env
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+
+  # One-off: applies database migrations. Run it yourself, after a backup:
+  #   docker compose run --rm migrate
+  migrate:
+    image: velocity-app:latest
+    build: *app-build
+    profiles: ["tools"]
+    env_file: .env
+    environment: *app-env
+    working_dir: /app/packages/database
+    command: ["./node_modules/.bin/drizzle-kit", "migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: velocity
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: velocity
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      # Creates the separate `inngest` database the first time the volume is made.
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U velocity -d velocity"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # noeviction: Inngest keeps its queue here, so Redis must never drop keys.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  inngest:
+    image: inngest/inngest:v1.58.0
+    restart: unless-stopped
+    command:
+      - inngest
+      - start
+      - --sdk-url
+      - http://app:3000/api/inngest
+      # Re-sync the app's functions every minute (picks them up after a deploy).
+      - --poll-interval
+      - "60"
+    environment:
+      INNGEST_EVENT_KEY: ${INNGEST_EVENT_KEY}
+      INNGEST_SIGNING_KEY: ${INNGEST_SIGNING_KEY}
+      INNGEST_POSTGRES_URI: postgres://velocity:${POSTGRES_PASSWORD}@postgres:5432/inngest
+      INNGEST_REDIS_URI: redis://redis:6379/1
+    ports:
+      # Inngest dashboard and API. It has no login, so keep it on localhost and
+      # reach it through an SSH tunnel: ssh -L 8288:127.0.0.1:8288 your-server
+      - "127.0.0.1:${INNGEST_PORT:-8288}:8288"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "inngest", "alpha", "doctor", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  # Optional HTTPS reverse proxy with automatic Let's Encrypt certificates.
+  # Needs APP_DOMAIN in deploy/.env and ports 80/443 open to the internet.
+  #   docker compose --profile caddy up -d
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: ["caddy"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  pg_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
