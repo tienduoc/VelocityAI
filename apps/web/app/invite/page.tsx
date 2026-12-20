@@ -99,6 +99,7 @@ function InvitePageContent() {
     // email — coming back here to finish accepting.
     await authClient.signOut().catch(() => {});
     const callbackUrl = `/invite?token=${token}`;
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full reload after sign-out drops cached session state
     window.location.href = `/sign-in?callbackUrl=${encodeURIComponent(callbackUrl)}`;
   }
 

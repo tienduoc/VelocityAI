@@ -97,6 +97,8 @@ export const invitations = pgTable("invitation", {
   inviterId: text("inviter_id")
     .notNull()
     .references(() => usersTable.id, { onDelete: "cascade" }),
+  // Required by better-auth 1.7+ (its schema check fails without it).
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 export const projects = pgTable("project", {
