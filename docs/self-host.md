@@ -132,7 +132,9 @@ location / {
 
 ## 5. Migration database: chạy có chủ đích
 
-App **không** tự chạy migration khi khởi động. Mỗi lần nâng cấp có thay đổi database, bạn
+App **không** tự chạy migration khi khởi động. Nếu bạn dùng triển khai tự động (mục 10),
+mỗi lần triển khai sẽ tự sao lưu rồi chạy migration, trừ khi bạn tắt bằng biến
+`DEPLOY_RUN_MIGRATIONS=false`. Nếu cập nhật bằng tay, mỗi lần nâng cấp có thay đổi database bạn
 chạy tay, sau khi sao lưu:
 
 ```bash
@@ -211,6 +213,9 @@ xóa luôn các volume, tức là xóa database.
 
 ## 8. Cập nhật phiên bản mới
 
+Nếu đã bật triển khai tự động (mục 10), bạn không cần làm gì: gộp PR vào `main` là xong.
+Cập nhật bằng tay:
+
 ```bash
 cd deploy
 git pull
@@ -232,3 +237,111 @@ docker compose up -d
 | Agent dừng khi tải lại trang | App không nối được Redis. Xem `docker compose logs app \| grep redis` |
 | Không gửi được email | Sai `SMTP_URL`, hoặc máy chủ chặn cổng 25/587 ra ngoài |
 | Đổi `APP_URL` mà app vẫn dùng địa chỉ cũ | `APP_URL` được đóng vào lúc build: chạy lại `docker compose build` rồi `up -d` |
+
+## 10. Tự triển khai bằng GitHub Actions
+
+Mỗi lần gộp một PR vào `main`:
+
+1. Workflow **CI** (`.github/workflows/ci.yml`) chạy test, kiểm tra kiểu, lint, build và test
+   e2e Playwright. Workflow này cũng chạy trên mọi PR, kèm một lần build thử image Docker.
+2. Nếu CI xanh, workflow **Deploy** (`.github/workflows/deploy.yml`) build image Docker, đẩy
+   lên GitHub Container Registry (`ghcr.io/<tên-bạn>/velocityai`), rồi SSH vào máy chủ và chạy
+   `deploy/remote-deploy.sh`. Script này lấy đúng commit vừa gộp, tải image, sao lưu database
+   bằng `backup.sh`, chạy migration, khởi động lại app và chờ tới khi mọi container "healthy".
+
+Deploy **không làm gì** cho tới khi bạn đặt biến `DEPLOY_ENABLED=true` (mục 10.4). Vì vậy có
+thể gộp workflow vào `main` trước khi máy chủ sẵn sàng.
+
+### 10.1 Bật GitHub Actions cho repo
+
+Repo này là bản fork, và GitHub tắt sẵn Actions trên fork. Mở tab **Actions** của repo; nếu
+thấy thông báo workflow không chạy trên repo fork, bấm nút bật. Sau đó mỗi PR sẽ hiện kết quả
+CI ở cuối trang PR.
+
+### 10.2 Chuẩn bị máy chủ (làm một lần)
+
+1. Làm xong mục 2, 3 và 4: clone repo, điền `deploy/.env`, chạy lần đầu. Đường dẫn thư mục
+   clone, ví dụ `/opt/VelocityAI`, là giá trị của secret `DEPLOY_PATH`.
+2. Docker Compose phải từ v2.20 trở lên (`docker compose version`), vì script dùng `up --wait`.
+3. Chọn một user trên máy chủ cho GitHub đăng nhập. User này cần thuộc nhóm `docker`
+   (`sudo usermod -aG docker <user>`) và có quyền ghi vào thư mục clone. Lưu ý: thành viên nhóm
+   `docker` có quyền gần như root trên máy, nên khóa SSH bên dưới chỉ dùng cho việc này.
+4. Trên máy của bạn, tạo một cặp khóa SSH riêng cho việc triển khai:
+
+   ```bash
+   ssh-keygen -t ed25519 -f velocity-deploy -N "" -C velocity-deploy
+   ```
+
+   Thêm nội dung `velocity-deploy.pub` vào `~/.ssh/authorized_keys` của user đó trên máy chủ.
+   File `velocity-deploy` (không có `.pub`) là khóa riêng, dùng cho secret `DEPLOY_SSH_KEY`.
+5. Lấy dấu vân tay của máy chủ cho secret `DEPLOY_SSH_KNOWN_HOSTS`:
+
+   ```bash
+   ssh-keyscan -p 22 <ip-hoặc-tên-máy-chủ>
+   ```
+
+   Để chắc là đúng máy, so dòng `ssh-ed25519` với kết quả của
+   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` chạy ngay trên máy chủ.
+6. Đừng sửa các file mà git theo dõi trong thư mục clone (`deploy/docker-compose.yml`,
+   `deploy/Caddyfile`...). Mỗi lần triển khai sẽ checkout đúng commit được gộp; nếu bạn đã sửa
+   một file mà commit mới cũng đổi, lần triển khai dừng lại và báo lỗi. Cấu hình riêng của máy
+   chủ để trong `deploy/.env`.
+7. Nếu dùng Caddy đi kèm, thêm dòng `COMPOSE_PROFILES=caddy` vào `deploy/.env` để mỗi lần
+   triển khai giữ Caddy chạy cùng.
+
+### 10.3 Secret cần đặt
+
+Trên GitHub: **Settings → Secrets and variables → Actions → tab Secrets → New repository secret**.
+
+| Secret | Bắt buộc | Giá trị |
+|---|---|---|
+| `DEPLOY_SSH_HOST` | có | IP hoặc tên máy chủ |
+| `DEPLOY_SSH_USER` | có | User ở bước 10.2 |
+| `DEPLOY_SSH_KEY` | có | Toàn bộ nội dung file khóa riêng `velocity-deploy`, kể cả dòng `BEGIN` và `END` |
+| `DEPLOY_SSH_KNOWN_HOSTS` | có | Kết quả lệnh `ssh-keyscan` ở bước 10.2 |
+| `DEPLOY_PATH` | có | Đường dẫn thư mục clone trên máy chủ, ví dụ `/opt/VelocityAI` |
+| `DEPLOY_SSH_PORT` | không | Cổng SSH, mặc định `22` |
+
+Không cần secret nào cho GHCR: workflow dùng `GITHUB_TOKEN` mà GitHub tự cấp cho mỗi lần chạy,
+và máy chủ tải image bằng chính token đó (token hết hạn khi lần chạy kết thúc, không lưu lại
+trên máy chủ).
+
+Các khóa của app (`BETTER_AUTH_SECRET`, `GITHUB_APP_*`, khóa AI...) **không** đặt trên GitHub:
+chúng vẫn nằm trong `deploy/.env` trên máy chủ.
+
+### 10.4 Biến cần đặt
+
+Cùng trang đó, **tab Variables → New repository variable**. Đây là các giá trị không bí mật.
+
+| Biến | Bắt buộc | Giá trị |
+|---|---|---|
+| `DEPLOY_ENABLED` | có | `true` để bật triển khai tự động. Bỏ hoặc đổi giá trị khác để tắt |
+| `APP_URL` | có | Giống hệt `APP_URL` trong `deploy/.env`. Được đóng vào image lúc build |
+| `NEXT_PUBLIC_GITHUB_APP_NAME` | nên có | Giống giá trị trong `deploy/.env` |
+| `DEPLOY_RUN_MIGRATIONS` | không | Đặt `false` để bỏ bước sao lưu và migration |
+| `DEPLOY_PLATFORM` | không | Mặc định `linux/amd64`. Máy chủ ARM đặt `linux/arm64` (build chậm hơn nhiều) |
+
+### 10.5 Chạy thử, quay về bản cũ
+
+- Chạy tay: tab **Actions → Deploy → Run workflow**, chọn nhánh `main`.
+- Quay về bản trước: mở một lần chạy **Deploy** thành công trước đó, bấm **Re-run jobs** và
+  chọn job **Deploy to server**. Migration không tự lùi lại: nếu bản mới đã đổi database, khôi
+  phục từ bản sao lưu trong `deploy/backups/` (mục 7).
+- Muốn bấm duyệt trước mỗi lần triển khai: **Settings → Environments → production →
+  Required reviewers**. Môi trường `production` được tạo ở lần chạy Deploy đầu tiên.
+- Nếu app không "healthy" trong 5 phút, job báo lỗi. Khi đó máy chủ vẫn đang chạy bản mới; xem
+  `docker compose logs app` rồi sửa, hoặc quay về bản trước như trên.
+
+### 10.6 Còn Render thì sao
+
+Workflow này không đụng tới Render. Render vẫn tự triển khai từ `main` theo cấu hình trên
+dashboard của nó. Khi máy chủ của bạn đã chạy ổn, tắt **Auto-Deploy** trên Render (hoặc xóa
+service) để mỗi lần gộp không triển khai ra hai nơi.
+
+### 10.7 Lưu ý
+
+- Mỗi lần triển khai ghi thêm hai bản dump vào `deploy/backups/`. Thỉnh thoảng xóa bớt bản cũ
+  (sau khi đã chép ra máy khác).
+- Image khoảng 2,5 GB. Lúc chuyển bản, máy chủ cần đủ chỗ cho cả bản cũ và bản mới; sau khi bản
+  mới chạy, script xóa image cũ.
+- Lần build đầu trên GitHub mất khoảng 10 phút; các lần sau nhanh hơn nhờ cache.
