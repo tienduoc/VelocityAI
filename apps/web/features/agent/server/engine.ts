@@ -187,3 +187,37 @@ export function streamAgentPlan(input: AgentRunInput, abortSignal?: AbortSignal)
   });
   return Object.assign(result, { object: result.output });
 }
+
+/**
+ * Continuation variant — used when a previous invocation streamed part of the
+ * plan JSON but hit the serverless time budget (or the client disconnected)
+ * before finishing. We can't resume a `streamObject` call, so we replay the
+ * original request, prefill the assistant turn with the JSON produced so far,
+ * and ask the model to emit ONLY the remaining characters. The caller
+ * concatenates the two halves — the client parses the whole thing as partial
+ * JSON exactly as it does for a single-shot run.
+ *
+ * Returns a `streamText` result; read `result.textStream` for the remainder.
+ */
+export function continueAgentPlan(
+  input: AgentRunInput,
+  partialJson: string,
+  abortSignal?: AbortSignal,
+) {
+  const { system, messages } = buildRequest(input);
+  return streamText({
+    model: resolveByokModel(input.provider, input.modelId, input.apiKey),
+    system,
+    abortSignal,
+    messages: [
+      ...messages,
+      // The partial JSON already produced, replayed as the assistant's turn.
+      { role: "assistant" as const, content: partialJson },
+      {
+        role: "user" as const,
+        content:
+          "Your previous JSON response was cut off before it finished. Continue the SAME JSON object from EXACTLY where it stopped. Output ONLY the remaining characters needed to complete and close the single JSON object — do not repeat any earlier content, do not restart the object, and do not wrap the output in markdown code fences or add any explanation.",
+      },
+    ],
+  });
+}

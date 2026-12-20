@@ -232,6 +232,8 @@ frontend**. Every route below is a Next.js Route Handler (`app/api/**/route.ts`)
 | `POST` | `/api/github/webhook` | `https://my-ai-code-reviewer.onrender.com/api/github/webhook` | GitHub App webhook — verifies signature, caches PRs, enqueues AI review |
 | `GET` | `/api/github/callback` | `https://my-ai-code-reviewer.onrender.com/api/github/callback` | GitHub App installation callback → hands off to `/github-connected` |
 | `POST` | `/api/agent/stream` | `https://my-ai-code-reviewer.onrender.com/api/agent/stream` | Coding agent — streams one run's plan + files as JSON text |
+| `POST` | `/api/agent/stream/continue` | `https://my-ai-code-reviewer.onrender.com/api/agent/stream/continue` | Resumes a paused agent run (needs Upstash Redis) |
+| `GET` | `/api/agent/stream/status` | `https://my-ai-code-reviewer.onrender.com/api/agent/stream/status` | Status + buffered text of an agent run, for reload recovery (needs Upstash Redis) |
 | `POST` | `/api/webhooks/github` | `https://my-ai-code-reviewer.onrender.com/api/webhooks/github` | Alias → re-exports the GitHub webhook handler |
 | `POST` | `/api/webhooks/gmail` | `https://my-ai-code-reviewer.onrender.com/api/webhooks/gmail` | Placeholder (`{ ok: true }`) for a future email-intake integration |
 | `POST` | `/api/webhooks` | `https://my-ai-code-reviewer.onrender.com/api/webhooks` | Generic health/ack stub (`{ ok: true }`) |
@@ -404,8 +406,14 @@ repo_context = { overview, stack, tree[], summaries{ path → one-liner }, lastS
 
 **Your own key.** Each user saves an OpenAI, Anthropic or Google key in the Agent's key
 dialog (stored encrypted in `agent_provider_key`). The agent streams its answer from
-`/api/agent/stream` in one request; the app assumes a long-lived Node server (Render or a
-local machine).
+`/api/agent/stream`.
+
+**Resumable runs (Upstash Redis, optional).** With `UPSTASH_REDIS_REST_URL` and
+`UPSTASH_REDIS_REST_TOKEN` set, each run's output is buffered in Redis
+(`features/agent/server/run-store.ts`). A page reload mid-run reconnects through
+`/api/agent/stream/status` and `/api/agent/stream/continue` instead of stopping, and runs
+longer than a host's request limit (e.g. Vercel Hobby's 300s) continue in a new request.
+Without these variables the agent streams each run in one request and a reload stops it.
 
 **Output → PR.** The agent returns a plan plus the full content of each file. One click
 commits those files to the feature's branch (`feature/<slug>`) and opens a PR, or adds a
@@ -635,6 +643,8 @@ INNGEST_DEV=1                                    # local: send events to the dev
 
 # ── Coding agent ──────────────────────────────────────
 AGENT_KEY_ENCRYPTION_SECRET=                     # optional; falls back to BETTER_AUTH_SECRET
+UPSTASH_REDIS_REST_URL=                          # optional; resumable agent runs
+UPSTASH_REDIS_REST_TOKEN=
 
 # ── Auth providers ────────────────────────────────────
 GITHUB_CLIENT_ID=replace-me
@@ -699,8 +709,9 @@ pnpm test && pnpm check-types && pnpm lint && pnpm build
   `INNGEST_SERVE_ORIGIN` unset** (Inngest infers the origin), and provide the production
   keys for OpenAI, Inngest, the GitHub App, and Resend.
 - Point the **GitHub App webhook** at `https://my-ai-code-reviewer.onrender.com/api/github/webhook`.
-- After the cleanup deploy, the old `RAZORPAY_*`, `PUSHER_*`, `NEXT_PUBLIC_PUSHER_*`,
-  `UPSTASH_REDIS_REST_*` and `QSTASH_*` variables can be removed from Render.
+- After the cleanup deploy, the old `RAZORPAY_*`, `PUSHER_*`, `NEXT_PUBLIC_PUSHER_*`
+  and `QSTASH_*` variables can be removed from Render. **Keep `UPSTASH_REDIS_REST_*`**:
+  the coding agent uses them for resumable runs.
 
 ---
 

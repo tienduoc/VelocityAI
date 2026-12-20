@@ -160,9 +160,13 @@ PR merged ──► refreshRepoContextIfStale()  (rebuilds only if head sha chan
 ```
 
 Storage is a **structured summary snapshot** (one `repo_context` row per repo), not a
-vector store. One request streams a whole run, so the app assumes a long-lived Node
-server (Render or local); a serverless host with a short time limit would cut long runs
-off.
+vector store.
+
+With Upstash Redis configured (`UPSTASH_REDIS_REST_*`), agent runs are **resumable**:
+`produce.ts` streams a segment for a bounded time budget while appending the text to
+`run-store.ts`; a time-budget hit or client disconnect marks the run `paused`, and the
+client continues it via `/api/agent/stream/continue` (or reconnects after a reload via
+`/api/agent/stream/status`). Without Redis, one request streams the whole run.
 
 ---
 
