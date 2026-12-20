@@ -127,6 +127,13 @@
       "when": 1797706466774,
       "tag": "0017_drop_billing_and_device_code",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797757455504,
+      "tag": "0018_invitation_created_at",
+      "breakpoints": true
     }
   ]
 }
