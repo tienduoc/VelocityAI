@@ -47,7 +47,7 @@ export async function POST(req: Request) {
   // Without a run store we can't persist or resume — fall back to a single,
   // non-resumable stream (the pre-resumable behavior). Runs that exceed the
   // serverless limit will still be lost, but the agent stays functional in dev
-  // and on deploys that haven't configured Upstash.
+  // and on deploys that haven't configured Redis (REDIS_URL or Upstash).
   if (!runStoreAvailable()) {
     return streamWithoutStore(deps, input.model, req.signal);
   }
@@ -72,7 +72,7 @@ export async function POST(req: Request) {
 }
 
 /**
- * Non-resumable fallback used when Upstash isn't configured: one flat stream,
+ * Non-resumable fallback used when no Redis is configured: one flat stream,
  * no run id, no pause/continue. Mirrors the original behavior so the agent keeps
  * working in dev and on deploys without a run store.
  */

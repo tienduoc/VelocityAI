@@ -207,7 +207,9 @@ VelocityAI/
 │   ├── eslint-config/             # Shared lint config
 │   └── typescript-config/         # Shared tsconfig presets
 │
-├── docker-compose.yml             # Local Postgres + Inngest dev server
+├── docker-compose.yml             # Local dev: Postgres + Redis + Inngest dev server
+├── Dockerfile                     # Production image (app + migrations)
+├── deploy/                        # Self-host: docker-compose, .env.example, Caddyfile, backup.sh
 ├── turbo.json                     # Task graph + globalEnv (env source of truth)
 ├── pnpm-workspace.yaml
 └── setup.sh                       # Bootstraps .env and symlinks it into each package
@@ -232,11 +234,12 @@ frontend**. Every route below is a Next.js Route Handler (`app/api/**/route.ts`)
 | `POST` | `/api/github/webhook` | `https://my-ai-code-reviewer.onrender.com/api/github/webhook` | GitHub App webhook — verifies signature, caches PRs, enqueues AI review |
 | `GET` | `/api/github/callback` | `https://my-ai-code-reviewer.onrender.com/api/github/callback` | GitHub App installation callback → hands off to `/github-connected` |
 | `POST` | `/api/agent/stream` | `https://my-ai-code-reviewer.onrender.com/api/agent/stream` | Coding agent — streams one run's plan + files as JSON text |
-| `POST` | `/api/agent/stream/continue` | `https://my-ai-code-reviewer.onrender.com/api/agent/stream/continue` | Resumes a paused agent run (needs Upstash Redis) |
-| `GET` | `/api/agent/stream/status` | `https://my-ai-code-reviewer.onrender.com/api/agent/stream/status` | Status + buffered text of an agent run, for reload recovery (needs Upstash Redis) |
+| `POST` | `/api/agent/stream/continue` | `https://my-ai-code-reviewer.onrender.com/api/agent/stream/continue` | Resumes a paused agent run (needs Redis) |
+| `GET` | `/api/agent/stream/status` | `https://my-ai-code-reviewer.onrender.com/api/agent/stream/status` | Status + buffered text of an agent run, for reload recovery (needs Redis) |
 | `POST` | `/api/webhooks/github` | `https://my-ai-code-reviewer.onrender.com/api/webhooks/github` | Alias → re-exports the GitHub webhook handler |
 | `POST` | `/api/webhooks/gmail` | `https://my-ai-code-reviewer.onrender.com/api/webhooks/gmail` | Placeholder (`{ ok: true }`) for a future email-intake integration |
 | `POST` | `/api/webhooks` | `https://my-ai-code-reviewer.onrender.com/api/webhooks` | Generic health/ack stub (`{ ok: true }`) |
+| `GET` | `/api/health` | `https://my-ai-code-reviewer.onrender.com/api/health` | Health check: `{ ok: true }` when Postgres answers, 503 otherwise (used by Docker) |
 
 ### App (page) routes
 
@@ -408,8 +411,9 @@ repo_context = { overview, stack, tree[], summaries{ path → one-liner }, lastS
 dialog (stored encrypted in `agent_provider_key`). The agent streams its answer from
 `/api/agent/stream`.
 
-**Resumable runs (Upstash Redis, optional).** With `UPSTASH_REDIS_REST_URL` and
-`UPSTASH_REDIS_REST_TOKEN` set, each run's output is buffered in Redis
+**Resumable runs (Redis, optional).** With a self-hosted Redis (`REDIS_URL`, e.g.
+`redis://localhost:6379`) or Upstash (`UPSTASH_REDIS_REST_URL` and
+`UPSTASH_REDIS_REST_TOKEN`; used only when `REDIS_URL` is empty), each run's output is buffered in Redis
 (`features/agent/server/run-store.ts`). A page reload mid-run reconnects through
 `/api/agent/stream/status` and `/api/agent/stream/continue` instead of stopping, and runs
 longer than a host's request limit (e.g. Vercel Hobby's 300s) continue in a new request.
@@ -469,9 +473,9 @@ apps/web/app/api/github/callback/route.ts      # install callback → /github-co
 > **Tip:** the private key may contain literal `\n`; the app normalizes them to real
 > newlines, so you can paste it as a single-line value in Vercel env vars.
 
-**Local webhooks:** GitHub can't reach `localhost`, so `pnpm dev` opens an **ngrok**
-tunnel and the app is reachable at a stable ngrok domain — set that as the GitHub App's
-webhook URL during development.
+**Local webhooks:** GitHub can't reach `localhost`, so `pnpm dev:all` opens an **ngrok**
+tunnel on your own ngrok domain (`NGROK_DOMAIN` in `.env`) — set
+`https://<NGROK_DOMAIN>/api/github/webhook` as the GitHub App's webhook URL during development.
 
 ---
 
@@ -598,10 +602,10 @@ pnpm install
 Then fill in `.env` (see [Environment Variables](#-environment-variables)). For a quick
 local spin-up you can keep `SHIPFLOW_DEMO_AUTH=true` and `SKIP_ENV_VALIDATION=1`.
 
-### 3. Start infrastructure (Postgres + Inngest)
+### 3. Start infrastructure (Postgres + Redis + Inngest)
 
 ```bash
-docker compose up -d        # Postgres on :5432, Inngest dev UI on :8288
+docker compose up -d        # Postgres on :5432, Redis on :6379, Inngest dev UI on :8288
 pnpm db:migrate             # apply the schema
 ```
 
@@ -643,8 +647,17 @@ INNGEST_DEV=1                                    # local: send events to the dev
 
 # ── Coding agent ──────────────────────────────────────
 AGENT_KEY_ENCRYPTION_SECRET=                     # optional; falls back to BETTER_AUTH_SECRET
-UPSTASH_REDIS_REST_URL=                          # optional; resumable agent runs
+REDIS_URL=redis://localhost:6379                 # optional; resumable agent runs (self-hosted)
+UPSTASH_REDIS_REST_URL=                          # optional; Upstash instead of REDIS_URL
 UPSTASH_REDIS_REST_TOKEN=
+
+# ── Email (invites, verification codes, PRD sharing) ──
+SMTP_URL=                                        # your SMTP server; empty = use Resend
+EMAIL_FROM=
+RESEND_API_KEY=
+
+# ── Dev tunnel ────────────────────────────────────────
+NGROK_DOMAIN=your-subdomain.ngrok-free.app       # for pnpm dev:all / dev:tunnel
 
 # ── Auth providers ────────────────────────────────────
 GITHUB_CLIENT_ID=replace-me
@@ -703,6 +716,9 @@ pnpm test && pnpm check-types && pnpm lint && pnpm build
 
 ## 🚢 Deployment
 
+- **Self-host (your own server):** `deploy/docker-compose.yml` runs the app, Postgres,
+  Redis and a self-hosted Inngest server, with an optional Caddy for HTTPS. Step-by-step
+  guide (Vietnamese): [docs/self-host.md](docs/self-host.md).
 - **Production:** **<https://my-ai-code-reviewer.onrender.com>** — a single Next.js deployment that serves the
   UI, the tRPC API, all webhook handlers, and the Inngest endpoint from one origin.
 - Set `BETTER_AUTH_URL` and `NEXT_PUBLIC_APP_URL` to `https://my-ai-code-reviewer.onrender.com`, **leave

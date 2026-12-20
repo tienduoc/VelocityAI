@@ -2,8 +2,9 @@
 const nextConfig = {
   transpilePackages: ["@repo/services"],
   // @react-pdf/renderer ships wasm/native layout bits — keep it external so Next
-  // requires it at runtime instead of bundling it.
-  serverExternalPackages: ["@react-pdf/renderer"],
+  // requires it at runtime instead of bundling it. The Redis (ioredis) and SMTP
+  // (nodemailer) clients use Node sockets, so they stay external too.
+  serverExternalPackages: ["@react-pdf/renderer", "ioredis", "nodemailer"],
   images: {
     remotePatterns: [
       // Google OAuth avatars

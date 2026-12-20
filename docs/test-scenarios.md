@@ -35,7 +35,7 @@ Mỗi bước ghi **Làm gì**, **Kết quả mong đợi** và, khi cần, **N�
 | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `NEXT_PUBLIC_GITHUB_APP_NAME` | có cho kịch bản 1, 4 | Lấy từ GitHub App |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | không | Chỉ khi muốn đăng nhập bằng GitHub |
 | `AGENT_KEY_ENCRYPTION_SECRET` | không | Không đặt thì dùng `BETTER_AUTH_SECRET` để mã hóa khóa của Agent |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | có cho kịch bản 4 bước 5 | Lấy từ một database Redis trên Upstash. Có thì Agent chạy tiếp được sau khi tải lại trang; không có thì Agent vẫn chạy nhưng tải lại trang sẽ dừng lần chạy |
+| `REDIS_URL` (hoặc `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) | có cho kịch bản 4 bước 5 | Redis tự chạy: `docker compose up -d redis` rồi đặt `REDIS_URL=redis://localhost:6379`. Hoặc dùng Upstash. Có thì Agent chạy tiếp được sau khi tải lại trang; không có thì Agent vẫn chạy nhưng tải lại trang sẽ dừng lần chạy |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | không | Chỉ cần nếu test gửi email mời |
 
 Không cần nữa: `RAZORPAY_*`, `PUSHER_*`, `NEXT_PUBLIC_PUSHER_*`, `QSTASH_*`.
@@ -52,8 +52,8 @@ Không cần nữa: `RAZORPAY_*`, `PUSHER_*`, `NEXT_PUBLIC_PUSHER_*`, `QSTASH_*`
 6. Tạo private key, dán vào `GITHUB_APP_PRIVATE_KEY` (một dòng có `\n` cũng được).
 7. Chuẩn bị một **repo thử nghiệm** (có thể trống hoặc chỉ có README) để Agent viết code vào.
 
-Lưu ý: script `pnpm dev:all` trong `package.json` đang dùng domain ngrok cố định của tác
-giả cũ. Đổi domain trong script hoặc tự chạy `ngrok http 3000` ở terminal khác.
+Lưu ý: script `pnpm dev:all` dùng domain ngrok trong biến `NGROK_DOMAIN` của `.env`. Đặt
+domain ngrok của bạn vào đó, hoặc tự chạy `ngrok http 3000` ở terminal khác.
 
 ### Khởi động
 
@@ -163,7 +163,7 @@ thêm một tài khoản qua `/settings/team`).
 | 2 | Nhập khóa sai, gửi một yêu cầu | Hiện thông báo lỗi từ nhà cung cấp; không treo; tin nhắn đã gửi vẫn còn |
 | 3 | Sửa khóa đúng, gửi yêu cầu dài (ví dụ "build the whole app") rồi bấm dừng giữa chừng | Giữ lại phần đã sinh, có thông báo "Generation stopped" |
 | 4 | Gửi một yêu cầu, trong lúc đang chạy chuyển sang trang `/features` rồi quay lại `/agent` | Lần chạy vẫn tiếp tục và hoàn tất (store nằm ngoài trang) |
-| 5 | Đặt `UPSTASH_REDIS_REST_*`, khởi động lại app. Gửi một yêu cầu dài, trong lúc chạy tải lại cả trang (F5) | Sau khi tải lại, Agent nối lại lần chạy và tiếp tục hiện file cho tới khi xong; không mất phần đã sinh. Nếu không đặt hai biến này thì lần chạy dừng, lịch sử chat vẫn còn |
+| 5 | Đặt `REDIS_URL` (hoặc `UPSTASH_REDIS_REST_*`), khởi động lại app. Gửi một yêu cầu dài, trong lúc chạy tải lại cả trang (F5) | Sau khi tải lại, Agent nối lại lần chạy và tiếp tục hiện file cho tới khi xong; không mất phần đã sinh. Nếu không đặt hai biến này thì lần chạy dừng, lịch sử chat vẫn còn |
 | 6 | Mở khung trợ lý (nút góc dưới) → phần soạn thay đổi, chọn repo và feature, gõ một yêu cầu, bấm **Open in Agent** | Mở `/agent` đã chọn đúng repo, feature và có sẵn yêu cầu |
 | 7 | Ở `/reviews`, mở review còn nhận xét, bấm **Fix with Agent**, gửi | Agent thêm commit vào PR của feature đó |
 | 8 | Mở review không còn nhận xét mở (đã Resolve hết) | Không có nút Fix with Agent |

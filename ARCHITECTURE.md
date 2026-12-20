@@ -162,7 +162,8 @@ PR merged ──► refreshRepoContextIfStale()  (rebuilds only if head sha chan
 Storage is a **structured summary snapshot** (one `repo_context` row per repo), not a
 vector store.
 
-With Upstash Redis configured (`UPSTASH_REDIS_REST_*`), agent runs are **resumable**:
+With Redis configured (a self-hosted `REDIS_URL`, or Upstash via `UPSTASH_REDIS_REST_*`),
+agent runs are **resumable**:
 `produce.ts` streams a segment for a bounded time budget while appending the text to
 `run-store.ts`; a time-budget hit or client disconnect marks the run `paused`, and the
 client continues it via `/api/agent/stream/continue` (or reconnects after a reload via

@@ -12,7 +12,7 @@ import {
 export const SEGMENT_BUDGET_MS = 270_000;
 
 // Batch Redis appends: model deltas arrive many times per second, but each
-// Upstash append is a REST round-trip. Flush at most this often (plus a final
+// append is a network round-trip (a REST call on Upstash). Flush at most this often (plus a final
 // forced flush), trading a little recovery granularity for far fewer calls.
 const REDIS_FLUSH_MS = 750;
 

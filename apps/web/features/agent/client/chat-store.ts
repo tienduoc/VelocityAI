@@ -17,7 +17,7 @@ import {
  * component unmounts, the store doesn't), and conversations are persisted to
  * localStorage so nothing is lost on route changes or reloads.
  *
- * Runs are resumable when Upstash Redis is configured. Long generations are
+ * Runs are resumable when Redis (self-hosted or Upstash) is configured. Long generations are
  * split into segments (needed on Vercel Hobby, which caps each invocation at
  * 300s; harmless on Render); when a segment `paused`s, the client
  * POSTs /api/agent/stream/continue to resume it, chaining until done. The active
