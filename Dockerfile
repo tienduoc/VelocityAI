@@ -33,6 +33,13 @@ ENV NODE_ENV=production \
 # The whole built workspace is kept (dev dependencies included) so the same
 # image can also run `drizzle-kit migrate` for the migrate service.
 COPY --from=build --chown=node:node /app /app
+# The running app needs only node. Removing the package managers that ship with
+# the base image (npm, corepack, yarn) keeps their bundled dependencies, and
+# their known vulnerabilities, out of the image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/pnpm /usr/local/bin/pnpx /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+      /root/.cache/node
 USER node
 WORKDIR /app/apps/web
 EXPOSE 3000

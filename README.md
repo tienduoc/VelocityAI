@@ -715,6 +715,10 @@ Run from the repo root (Turborepo orchestrates each package):
 - **Deploy** (`.github/workflows/deploy.yml`): after a green CI run on `main`, builds the Docker
   image, pushes it to GHCR and deploys it to your server over SSH. Off until you set it up:
   see [docs/self-host.md](docs/self-host.md), section 10.
+- **Security checks** in the same CI run: Betterleaks scans the whole git history for committed
+  secrets (known dev placeholders are listed in `.betterleaksignore`), and Trivy scans the Docker
+  image on PRs and fails on HIGH or CRITICAL vulnerabilities that have a fix (accepted ones go in
+  `.trivyignore`). Every GitHub Action is pinned to a commit SHA; Renovate keeps the pins current.
 - **Agent sandbox** (optional, `deploy/sandbox/`): before the Agent opens a PR, builds and tests
   the change in an isolated container and adds the result to the PR; a failing check opens it as
   a draft. Off unless `SANDBOX_URL` and `SANDBOX_TOKEN` are set. See
