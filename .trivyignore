@@ -1,0 +1,2 @@
+# Trivy: vulnerabilities accepted for now, one id per line, each with a reason
+# and a date to look again. Empty on purpose.

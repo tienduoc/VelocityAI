@@ -1,0 +1,9 @@
+# Betterleaks: value fingerprints of known, non-secret findings.
+# Each is a local development placeholder (postgres:postgres@localhost,
+# the old shipflow_secret dev password, a 'password' field name in generated
+# code). Add a line only after checking that the value is not a real secret.
+# Get a fingerprint from the CI log or: betterleaks git . --redact -o report.json
+5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8
+6aeaa6a53d09dcad071fdda6280b1e7c42aa164cd0514304ff162e7da440ffaa
+73f9ab60a0487f384382a897eee5fb4686c0f7bd6840a030eaac4958856fb679
+a942b37ccfaf5a813b1432caa209a43b9d144e47ad0de1549c289c253e556cd5

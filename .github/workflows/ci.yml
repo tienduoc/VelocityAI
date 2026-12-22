@@ -41,14 +41,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # pnpm version comes from "packageManager" in package.json.
       - name: Setup pnpm
         uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -66,7 +65,7 @@ jobs:
         run: pnpm lint
 
       - name: Cache Next.js build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: apps/web/.next/cache
           key: nextjs-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
@@ -82,13 +81,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Setup pnpm
         uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -109,7 +107,7 @@ jobs:
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report
           path: |
@@ -126,14 +124,92 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
-
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
       - name: Build image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           push: false
+          load: true
+          tags: velocity-app:ci
           cache-from: type=gha,scope=velocity-app
+
+      # Trivy is downloaded from its GitHub release and checked against a pinned
+      # SHA-256, rather than run through a third-party action.
+      - name: Install Trivy
+        env:
+          TRIVY_VERSION: "0.77.0"
+          TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+        run: |
+          curl -sSfL -o /tmp/trivy.tar.gz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  /tmp/trivy.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf /tmp/trivy.tar.gz -C "$RUNNER_TEMP/bin" trivy
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/trivy" --version
+
+      - name: Cache Trivy database
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
+
+      # Fails on HIGH or CRITICAL vulnerabilities that have a fixed version.
+      # Accepted findings go in .trivyignore, one CVE id per line with a reason.
+      #
+      # Two kinds of prebuilt Go binaries are left out of this gate, because
+      # their Go version is set by the package that ships them and a fix here
+      # means upgrading that package: esbuild (used by drizzle-kit to run
+      # migrations, never by the running app) and Inngest's sandbox tool (only
+      # for Inngest's sandbox feature, which Velocity does not use). The next
+      # step still lists their findings.
+      - name: Scan image for vulnerabilities
+        run: |
+          trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --ignorefile .trivyignore --skip-version-check --exit-code 1 \
+            --skip-files "**/@esbuild/linux-x64/bin/esbuild" \
+            --skip-files "**/inngest/sandbox-tool/dist/inngest-tool-linux-amd64" \
+            velocity-app:ci
+
+      - name: List findings in bundled build tools (not blocking)
+        if: always()
+        run: |
+          trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --skip-version-check --skip-db-update --exit-code 0 --format json \
+            velocity-app:ci \
+            | jq -r '.Results[]? | select(.Type == "gobinary" and ((.Vulnerabilities // []) | length) > 0)
+                | "\(.Target): \(.Vulnerabilities | length) HIGH/CRITICAL (Go \(.Vulnerabilities[0].InstalledVersion))"'
+
+  secrets:
+    name: Secret scan (Betterleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Whole history: a secret that was committed and later removed is
+          # still in git and still needs to be rotated.
+          fetch-depth: 0
+
+      - name: Install Betterleaks
+        env:
+          BETTERLEAKS_VERSION: "2.0.3"
+          BETTERLEAKS_SHA256: "08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac"
+        run: |
+          curl -sSfL -o /tmp/betterleaks.tar.gz \
+            "https://github.com/betterleaks/betterleaks/releases/download/v${BETTERLEAKS_VERSION}/betterleaks_${BETTERLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${BETTERLEAKS_SHA256}  /tmp/betterleaks.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf /tmp/betterleaks.tar.gz -C "$RUNNER_TEMP/bin" betterleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/betterleaks" --version
+
+      # Known non-secrets (local dev placeholders) are listed by fingerprint in
+      # .betterleaksignore. Findings are printed with the secret redacted.
+      - name: Scan git history for secrets
+        run: betterleaks git . --redact --no-banner --no-color --ignore-file=.betterleaksignore
