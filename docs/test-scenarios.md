@@ -12,7 +12,7 @@ Mỗi bước ghi **Làm gì**, **Kết quả mong đợi** và, khi cần, **N�
 
 ### Phần mềm
 
-- Node.js 22, pnpm 9 (`corepack enable`), Docker (cho Postgres và Inngest dev server).
+- Node.js 22, pnpm 10 (`corepack enable`), Docker (cho Postgres và Inngest dev server).
 - Tài khoản ngrok nếu muốn GitHub gửi webhook về máy (cần cho review PR tự động).
 
 ### Biến môi trường

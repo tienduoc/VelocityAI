@@ -96,7 +96,7 @@ stuck.
 
 | Layer | Technology | Version |
 |-------|-----------|---------|
-| **Monorepo** | Turborepo + pnpm workspaces | turbo 2.7 / pnpm 9 |
+| **Monorepo** | Turborepo + pnpm workspaces | turbo 2.7 / pnpm 10 |
 | **Framework** | Next.js (App Router) | 16.1 |
 | **UI runtime** | React | 19.2 |
 | **Language** | TypeScript | 5.9 |
@@ -582,8 +582,8 @@ billing columns on `user`. **Back up the database before applying it.**
 
 ### Prerequisites
 
-- **Node.js ≥ 18** (CI uses Node 22)
-- **pnpm 9** (`corepack enable` recommended)
+- **Node.js ≥ 22** (CI and Docker use Node 22)
+- **pnpm 10** (`corepack enable` recommended)
 - **Docker** (for local Postgres + Inngest) — or your own Postgres 15
 - An **OpenAI API key** for AI features
 
@@ -706,7 +706,7 @@ Run from the repo root (Turborepo orchestrates each package):
   deterministic domain logic in `packages/services/shipflow/` (workflow, agents,
   code-review, github) and helpers in `apps/web/features` & `lib`.
 - **GitHub Actions** (`.github/workflows/ci.yml`) runs on every PR and push to `main`:
-  installs with a frozen lockfile, then **tests → type-check → lint → build** on Node 22 / pnpm 9,
+  installs with a frozen lockfile, then **tests → type-check → lint → build** on Node 22 / pnpm 10,
   the **Playwright e2e** suite (Chromium, Firefox, WebKit) in a parallel job, and, on PRs, a
   Docker image build.
 - **Deploy** (`.github/workflows/deploy.yml`): after a green CI run on `main`, builds the Docker
