@@ -8,8 +8,8 @@ follow, and how to get a change merged. For the big picture, read
 
 ## Prerequisites
 
-- **Node.js ≥ 18** (CI uses Node 22)
-- **pnpm 9** (`corepack enable` recommended)
+- **Node.js ≥ 22** (CI and Docker use Node 22)
+- **pnpm 10** (`corepack enable` recommended)
 - **Docker** (local Postgres + Inngest) — or your own Postgres 15
 - An **OpenAI API key** for AI features
 
@@ -88,7 +88,7 @@ Never hand-edit an already-applied migration — add a new one.
 
 ## Quality gates (run before pushing)
 
-All four must pass; CI (`.github/workflows/ci.yml`) runs the same on Node 22 / pnpm 9:
+All four must pass; CI (`.github/workflows/ci.yml`) runs the same on Node 22 / pnpm 10:
 
 ```bash
 pnpm test          # node:test via tsx (services + web helpers)
