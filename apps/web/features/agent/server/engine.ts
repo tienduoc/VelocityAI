@@ -15,6 +15,7 @@ import type { AgentProvider } from "@repo/database/schema";
 import { formatContextForPrompt, type RepoContext } from "@/features/repo-context/repo-context";
 
 import { agentPlanSchema, type AgentPlan } from "../plan-schema";
+import { aiTelemetry } from "@/lib/telemetry";
 
 /**
  * Resolve a LanguageModel for the user's own (decrypted) API key. The key is
@@ -162,6 +163,7 @@ Request: ${input.prompt}`,
 export async function generateAgentPlan(input: AgentRunInput): Promise<AgentPlan> {
   const { output } = await generateText({
     model: resolveByokModel(input.provider, input.modelId, input.apiKey),
+    experimental_telemetry: aiTelemetry("agent-plan", { provider: input.provider, model: input.modelId }),
     output: Output.object({
       schema: agentPlanSchema,
     }),
@@ -179,6 +181,7 @@ export async function generateAgentPlan(input: AgentRunInput): Promise<AgentPlan
 export function streamAgentPlan(input: AgentRunInput, abortSignal?: AbortSignal) {
   const result = streamText({
     model: resolveByokModel(input.provider, input.modelId, input.apiKey),
+    experimental_telemetry: aiTelemetry("agent-plan-stream", { provider: input.provider, model: input.modelId }),
     output: Output.object({
       schema: agentPlanSchema,
     }),
@@ -207,6 +210,7 @@ export function continueAgentPlan(
   const { system, messages } = buildRequest(input);
   return streamText({
     model: resolveByokModel(input.provider, input.modelId, input.apiKey),
+    experimental_telemetry: aiTelemetry("agent-plan-continue", { provider: input.provider, model: input.modelId }),
     system,
     abortSignal,
     messages: [

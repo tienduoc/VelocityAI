@@ -35,7 +35,12 @@
     "REDIS_URL",
     "SMTP_URL",
     "EMAIL_FROM",
-    "INNGEST_BASE_URL"
+    "INNGEST_BASE_URL",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
+    "LANGFUSE_BASE_URL",
+    "LANGFUSE_TRACING_ENVIRONMENT",
+    "NEXT_RUNTIME"
   ],
   "tasks": {
     "build": {

@@ -1,6 +1,7 @@
 import { generateText, Output } from "ai";
 import { openai } from "../../lib/ai";
 import { z } from "zod";
+import { aiTelemetry } from "@/lib/telemetry";
 
 export type Developer = {
   userId: string;
@@ -38,6 +39,7 @@ export async function generateTasks(input: GenerateTasksInput): Promise<Generate
 
   const { output } = await generateText({
     model: openai("gpt-4o-mini"),
+    experimental_telemetry: aiTelemetry("task-generator"),
     output: Output.object({
       schema: z.object({
         tasks: z.array(

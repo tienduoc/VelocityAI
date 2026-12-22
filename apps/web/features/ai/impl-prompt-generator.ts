@@ -1,6 +1,7 @@
 import { generateText, Output } from "ai";
 import { openai } from "../../lib/ai";
 import { z } from "zod";
+import { aiTelemetry } from "@/lib/telemetry";
 
 export type GenerateImplPromptsInput = {
   feature: { title: string; description: string };
@@ -60,6 +61,7 @@ export async function generateImplPrompts(
 
   const { output } = await generateText({
     model: openai(process.env.OPENAI_MODEL ?? "gpt-4o-mini"),
+    experimental_telemetry: aiTelemetry("impl-prompts"),
     output: Output.object({
       schema: z.object({
         prompt: z
@@ -138,6 +140,7 @@ export async function generateQuickPrompt(
 
   const { output } = await generateText({
     model: openai(process.env.OPENAI_MODEL ?? "gpt-4o-mini"),
+    experimental_telemetry: aiTelemetry("quick-prompt"),
     output: Output.object({
       schema: z.object({
         prompt: z
