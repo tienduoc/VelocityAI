@@ -1054,11 +1054,20 @@ function AgentPrDialog({
     });
     setRaising(false);
     if (res.ok) {
-      toast.success(
-        res.updatedExisting
-          ? `Commit pushed to PR #${res.prNumber}`
-          : `Pull request #${res.prNumber} opened`,
-      );
+      const where = res.updatedExisting
+        ? `Commit pushed to PR #${res.prNumber}`
+        : `Pull request #${res.prNumber} opened`;
+      if (res.sandbox === "failed" || res.sandbox === "timed_out") {
+        toast.warning(
+          res.updatedExisting
+            ? `${where}, but the build or tests failed in the sandbox. Details are in the PR.`
+            : `${where} as a draft: the build or tests failed in the sandbox. Details are in the PR.`,
+        );
+      } else if (res.sandbox === "error") {
+        toast.warning(`${where}. The sandbox check could not run; the reason is in the PR.`);
+      } else {
+        toast.success(res.sandbox === "passed" ? `${where}. Build and tests passed.` : where);
+      }
       onPrRaised(
         prFor.sessionId,
         prFor.messageId,
@@ -1066,7 +1075,7 @@ function AgentPrDialog({
           prUrl: res.prUrl,
           prNumber: res.prNumber,
           prBranch: res.branch,
-          prDraft,
+          prDraft: res.draft,
         },
         prFor.featureId,
       );

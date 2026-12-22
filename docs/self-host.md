@@ -372,3 +372,50 @@ chính thức của Langfuse trên một máy (hoặc cùng máy, cổng khác),
 **Lưu ý.** Prompt gửi đi có PRD và code trong repo của bạn. Dùng Langfuse bạn tự chạy, hoặc
 chấp nhận việc dữ liệu đó nằm trên Langfuse Cloud. Lần chạy Agent cũng được ghi, kể cả khi
 người dùng dùng key AI của riêng họ.
+
+## 12. Sandbox: chạy build và test trước khi Agent mở PR (tuỳ chọn)
+
+Khi bật, mỗi lần bấm mở PR trên trang Agent, Velocity tải bản chụp repo (nhánh PR đang có, hoặc
+nhánh mặc định), chép các file Agent viết lên trên, rồi chạy build và test trong container
+`sandbox` riêng. Kết quả nằm cuối mô tả PR:
+
+- Qua: PR mở như thường, ghi "Build and tests passed".
+- Lỗi hoặc quá giờ: PR mở ở dạng **draft**, kèm 60 dòng log cuối.
+- Sandbox không chạy được (tắt, bận, repo quá lớn): PR mở như thường, ghi lý do.
+
+Sandbox không bao giờ chặn việc mở PR.
+
+**Bật lên.** Thêm vào `deploy/.env`:
+
+```bash
+COMPOSE_PROFILES=sandbox            # dùng cả Caddy thì: COMPOSE_PROFILES=caddy,sandbox
+SANDBOX_URL=http://sandbox:8080
+SANDBOX_TOKEN=$(openssl rand -hex 32)   # dán giá trị thật, không để nguyên lệnh
+```
+
+rồi chạy `docker compose up -d --build`. Lần triển khai tự động sau cũng giữ sandbox chạy nhờ
+`COMPOSE_PROFILES`.
+
+**Nó chạy gì.** Mặc định (`deploy/sandbox/run-checks.sh`): cài thư viện theo lockfile (pnpm,
+yarn hoặc npm), rồi chạy script `build` và `test` nếu `package.json` có. Repo không phải
+JavaScript thì đặt `SANDBOX_COMMAND`, ví dụ `SANDBOX_COMMAND=make test`. Ảnh sandbox chỉ có
+Node 22; ngôn ngữ khác cần sửa `deploy/sandbox/Dockerfile`.
+
+| Biến | Mặc định | Ý nghĩa |
+| --- | --- | --- |
+| `SANDBOX_TIMEOUT_SECONDS` | `600` | Thời gian tối đa cho một lần chạy |
+| `SANDBOX_COMMAND` | trống | Lệnh thay cho `run-checks.sh` |
+| `SANDBOX_MEMORY`, `SANDBOX_CPUS` | `4g`, `2` | Giới hạn RAM và CPU của container |
+| `SANDBOX_MAX_REPO_MB` | `50` | Repo nén lớn hơn thì bỏ qua bước kiểm tra |
+
+**An toàn.** Sandbox chạy code trong repo của bạn và code Agent viết, nên:
+
+- Nó nằm trên mạng `sandbox` riêng: gọi được app và internet (để cài thư viện), không thấy
+  Postgres, Redis hay Inngest. Không mở cổng nào ra ngoài.
+- Chạy bằng user thường, bỏ mọi quyền đặc biệt (`cap_drop: ALL`), giới hạn RAM, CPU và số tiến
+  trình. Mỗi lần chạy dùng thư mục tạm, xóa ngay sau đó.
+- Token GitHub ở lại trong app: app tự tải repo rồi gửi file nén sang sandbox. Lệnh build không
+  thấy `SANDBOX_TOKEN` trong biến môi trường, nhưng code chạy trong container vẫn có thể đọc
+  được nó; token này chỉ dùng để gọi chính sandbox.
+- Mỗi lúc chỉ chạy một lần kiểm tra. Lần bấm thứ hai trong lúc đó mở PR kèm ghi chú "đang bận".
+
