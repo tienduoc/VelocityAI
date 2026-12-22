@@ -584,7 +584,7 @@ billing columns on `user`. **Back up the database before applying it.**
 
 - **Node.js ≥ 22** (CI and Docker use Node 22)
 - **pnpm 10** (`corepack enable` recommended)
-- **Docker** (for local Postgres + Inngest) — or your own Postgres 15
+- **Docker** (for local Postgres + Inngest) — or your own Postgres 17
 - An **OpenAI API key** for AI features
 
 ### 1. Install dependencies
@@ -712,6 +712,11 @@ Run from the repo root (Turborepo orchestrates each package):
 - **Deploy** (`.github/workflows/deploy.yml`): after a green CI run on `main`, builds the Docker
   image, pushes it to GHCR and deploys it to your server over SSH. Off until you set it up:
   see [docs/self-host.md](docs/self-host.md), section 10.
+- **Renovate** (`.github/workflows/renovate.yml`, rules in `renovate.json`): once a week, opens
+  PRs that update npm packages, Docker images and GitHub Actions. Major updates wait until you
+  tick them on the "Dependency Dashboard" issue. Off until you add the repository secret
+  `RENOVATE_TOKEN` (a fine-grained token for this repository with read and write access to
+  Contents, Pull requests, Issues and Workflows).
 
 ```bash
 pnpm test && pnpm check-types && pnpm lint && pnpm build

@@ -10,7 +10,7 @@ follow, and how to get a change merged. For the big picture, read
 
 - **Node.js ≥ 22** (CI and Docker use Node 22)
 - **pnpm 10** (`corepack enable` recommended)
-- **Docker** (local Postgres + Inngest) — or your own Postgres 15
+- **Docker** (local Postgres + Inngest) — or your own Postgres 17
 - An **OpenAI API key** for AI features
 
 ## Local setup

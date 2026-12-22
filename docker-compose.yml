@@ -2,7 +2,8 @@
 # deploy/docker-compose.yml and docs/self-host.md.
 services:
   postgres:
-    image: postgres:15
+    # Same version as deploy/docker-compose.yml. Renovate keeps both up to date.
+    image: postgres:17-alpine
     restart: unless-stopped
     container_name: shipflow-postgres
     environment:
@@ -12,7 +13,9 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      # Postgres 17 cannot open data written by Postgres 15, so this is a new
+      # volume. The old pg_data volume is left as it was.
+      - pg17_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 5s
@@ -30,7 +33,7 @@ services:
       - redis_data:/data
 
   inngest:
-    image: inngest/inngest:latest
+    image: inngest/inngest:v1.58.0
     restart: unless-stopped
     container_name: shipflow-inngest
     command: inngest dev -u http://host.docker.internal:3000/api/inngest --no-poll
@@ -42,5 +45,5 @@ services:
 
 
 volumes:
-  pg_data:
+  pg17_data:
   redis_data:

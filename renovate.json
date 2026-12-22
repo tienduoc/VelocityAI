@@ -1,0 +1,59 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":dependencyDashboard"
+  ],
+  "timezone": "Asia/Ho_Chi_Minh",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "prConcurrentLimit": 5,
+  "labels": [
+    "dependencies"
+  ],
+  "major": {
+    "dependencyDashboardApproval": true
+  },
+  "packageRules": [
+    {
+      "description": "One PR a week for all minor and patch npm updates.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "npm minor and patch"
+    },
+    {
+      "description": "Keep the dev and self-host Postgres on the same major version.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "postgres"
+      ],
+      "groupName": "postgres image"
+    },
+    {
+      "description": "Keep the dev and self-host Inngest server on the same version.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "inngest/inngest"
+      ],
+      "groupName": "inngest image"
+    },
+    {
+      "description": "GitHub Actions stay pinned to commit SHAs.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "github actions",
+      "pinDigests": true
+    }
+  ]
+}
