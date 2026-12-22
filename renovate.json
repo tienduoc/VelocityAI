@@ -28,12 +28,13 @@
       "groupName": "npm minor and patch"
     },
     {
-      "description": "Keep the dev and self-host Postgres on the same major version.",
+      "description": "Keep the dev and self-host Postgres (with pgvector) on the same version.",
       "matchDatasources": [
         "docker"
       ],
       "matchPackageNames": [
-        "postgres"
+        "postgres",
+        "pgvector/pgvector"
       ],
       "groupName": "postgres image"
     },

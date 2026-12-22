@@ -584,7 +584,7 @@ billing columns on `user`. **Back up the database before applying it.**
 
 - **Node.js ≥ 22** (CI and Docker use Node 22)
 - **pnpm 10** (`corepack enable` recommended)
-- **Docker** (for local Postgres + Inngest) — or your own Postgres 17
+- **Docker** (for local Postgres + Inngest) — or your own Postgres 17 (with pgvector for code search)
 - An **OpenAI API key** for AI features
 
 ### 1. Install dependencies
@@ -719,6 +719,10 @@ Run from the repo root (Turborepo orchestrates each package):
   secrets (known dev placeholders are listed in `.betterleaksignore`), and Trivy scans the Docker
   image on PRs and fails on HIGH or CRITICAL vulnerabilities that have a fix (accepted ones go in
   `.trivyignore`). Every GitHub Action is pinned to a commit SHA; Renovate keeps the pins current.
+- **Semantic code search** (optional, pgvector): indexes each connected repo into Postgres and
+  gives the Agent the code closest to each request. Off unless `CODE_SEARCH_ENABLED=true`; needs
+  migration 0019 and a Postgres with pgvector. See [docs/self-host.md](docs/self-host.md),
+  section 13.
 - **Agent sandbox** (optional, `deploy/sandbox/`): before the Agent opens a PR, builds and tests
   the change in an isolated container and adds the result to the PR; a failing check opens it as
   a draft. Off unless `SANDBOX_URL` and `SANDBOX_TOKEN` are set. See

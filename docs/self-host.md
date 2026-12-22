@@ -12,7 +12,7 @@ Mọi file cho việc này nằm trong thư mục `deploy/`, cộng thêm `Docke
 | Thành phần | Trước đây | Khi tự host |
 |---|---|---|
 | Web app (Next.js) | Render | Container `app` (build từ `Dockerfile`) |
-| Postgres | Postgres thuê (cấu hình trên Render) | Container `postgres` (Postgres 17), dữ liệu ở volume `pg_data` |
+| Postgres | Postgres thuê (cấu hình trên Render) | Container `postgres` (Postgres 17 có pgvector), dữ liệu ở volume `pg_data` |
 | Redis cho Agent | Upstash (REST) | Container `redis`, app nối qua `REDIS_URL` |
 | Chạy việc nền (PRD, task, review PR) | Inngest Cloud, hoặc chạy thẳng trong app khi không có | Container `inngest` (`inngest start`), lưu trạng thái trong Postgres (database `inngest`) và Redis. Vẫn giữ đường chạy thẳng trong app khi Inngest không trả lời |
 | Email (mời thành viên, mã xác minh, chia sẻ PRD) | Resend | SMTP của bạn qua `SMTP_URL`. Bỏ trống thì vẫn dùng Resend |
@@ -418,4 +418,62 @@ Node 22; ngôn ngữ khác cần sửa `deploy/sandbox/Dockerfile`.
   thấy `SANDBOX_TOKEN` trong biến môi trường, nhưng code chạy trong container vẫn có thể đọc
   được nó; token này chỉ dùng để gọi chính sandbox.
 - Mỗi lúc chỉ chạy một lần kiểm tra. Lần bấm thứ hai trong lúc đó mở PR kèm ghi chú "đang bận".
+
+## 13. Tìm code theo nghĩa bằng pgvector (tuỳ chọn)
+
+Khi bật, Velocity chia code của mỗi repo đã kết nối thành từng đoạn khoảng 60 dòng, tạo
+embedding cho từng đoạn và lưu vào bảng `code_chunk` (cột `vector(1536)`, chỉ mục HNSW). Mỗi lần
+Agent chạy, Velocity tìm các đoạn gần nghĩa nhất với yêu cầu và đưa vào prompt, nên Agent thấy
+được code thật chứ không chỉ bản tóm tắt vài file.
+
+- Chỉ mục được dựng lại ở nền sau khi tạo bản tóm tắt repo, và sau mỗi lần nhánh mặc định có
+  commit mới. File nào không đổi (cùng git blob) thì không tạo lại embedding.
+- Mặc định tối đa 500 file và 4000 đoạn mỗi lần (`CODE_SEARCH_MAX_FILES`,
+  `CODE_SEARCH_MAX_CHUNKS`).
+- Embedding dùng `EMBEDDING_MODEL` (mặc định `text-embedding-3-small`) qua cùng
+  `OPENAI_API_KEY` / `OPENAI_BASE_URL` với phần AI khác. Model phải trả vector 1536 chiều.
+  OpenRouter có thể không hỗ trợ embedding; khi đó trỏ `OPENAI_BASE_URL` tới máy chủ khác có
+  `/embeddings`.
+
+### 13.1 Chuyển một database đang chạy sang image có pgvector
+
+`deploy/docker-compose.yml` giờ dùng `pgvector/pgvector:1.0.0-pg17` thay cho
+`postgres:17-alpine`. Cùng Postgres 17 nên dữ liệu đọc được ngay, nhưng image cũ dùng Alpine
+(musl) còn image mới dùng Debian (glibc), hai bên sắp xếp chữ khác nhau. Vì vậy phải dựng lại
+chỉ mục một lần, nếu không các chỉ mục trên cột chữ có thể trả kết quả sai.
+
+Làm theo thứ tự, trên máy chủ, trong thư mục `deploy/`:
+
+```bash
+# 1. Sao lưu (mục 7)
+./backup.sh
+
+# 2. Chạy Postgres bằng image mới, giữ nguyên volume
+docker compose up -d postgres
+
+# 3. Dựng lại chỉ mục cho cả hai database
+docker compose exec postgres psql -U velocity -d velocity -c "REINDEX DATABASE velocity;"
+docker compose exec postgres psql -U velocity -d inngest -c "REINDEX DATABASE inngest;"
+
+# 4. Chạy migration 0019 (tạo extension vector và bảng code_chunk)
+docker compose run --rm migrate
+
+# 5. Bật tính năng: thêm CODE_SEARCH_ENABLED=true vào deploy/.env, rồi
+docker compose up -d app
+```
+
+Nếu bật tự triển khai (mục 10), hãy làm các bước trên trước lần triển khai đầu tiên có thay
+đổi này, vì workflow tự chạy migration nhưng không chạy `REINDEX`.
+
+**Postgres thuê (Render, Neon, Supabase...)**: các dịch vụ này có sẵn pgvector. Chạy
+migration như thường (`pnpm db:migrate` với `DATABASE_URL` của bạn); migration 0019 tự chạy
+`CREATE EXTENSION IF NOT EXISTS vector`. Nếu user của bạn không có quyền tạo extension, chạy
+câu đó bằng user quản trị trước.
+
+**Máy dev**: `docker compose up -d postgres` sẽ đổi image cho volume `pg17_data`. Chạy
+`docker compose exec postgres psql -U postgres -d shipflow -c "REINDEX DATABASE shipflow;"`
+một lần, rồi `pnpm db:migrate`.
+
+Database không có pgvector thì migration 0019 báo lỗi và không đổi gì (migration chạy trong
+một transaction).
 

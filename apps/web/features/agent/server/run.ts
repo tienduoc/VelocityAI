@@ -22,6 +22,7 @@ import { getLinkedOpenPr, type LinkedOpenPr } from "@/features/github/server/lin
 
 import { decryptSecret } from "./crypto";
 import type { AgentRunInput, AgentTaskContext } from "./engine";
+import { isCodeSearchEnabled, searchCode } from "@/features/code-search/code-search";
 
 export type ActionError = { ok: false; error: string };
 
@@ -234,6 +235,17 @@ export async function prepareAgentRun(
 
   const { priorChanges, linkedPr } = await loadPriorBranchChanges(feature, repo);
 
+  // Best-effort: a search failure (no index yet, embedding error) never stops a run.
+  const relevantCode = isCodeSearchEnabled()
+    ? await searchCode({
+        repositoryId: input.repositoryId,
+        query: [input.prompt, prd?.problem].filter(Boolean).join("\n"),
+      }).catch((error) => {
+        console.warn("[code-search] search failed", error);
+        return [];
+      })
+    : null;
+
   return {
     ok: true,
     deps: {
@@ -256,6 +268,7 @@ export async function prepareAgentRun(
             }
           : null,
         history: input.history,
+        relevantCode,
       },
     },
   };

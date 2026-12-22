@@ -134,6 +134,13 @@
       "when": 1797757455504,
       "tag": "0018_invitation_created_at",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797947423761,
+      "tag": "0019_code_chunk_pgvector",
+      "breakpoints": true
     }
   ]
 }

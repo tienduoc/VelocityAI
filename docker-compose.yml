@@ -2,8 +2,9 @@
 # deploy/docker-compose.yml and docs/self-host.md.
 services:
   postgres:
-    # Same version as deploy/docker-compose.yml. Renovate keeps both up to date.
-    image: postgres:17-alpine
+    # Same image as deploy/docker-compose.yml: Postgres 17 with pgvector, for
+    # semantic code search. Renovate keeps both up to date.
+    image: pgvector/pgvector:1.0.0-pg17
     restart: unless-stopped
     container_name: shipflow-postgres
     environment:
