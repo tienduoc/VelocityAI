@@ -715,6 +715,10 @@ Run from the repo root (Turborepo orchestrates each package):
 - **Deploy** (`.github/workflows/deploy.yml`): after a green CI run on `main`, builds the Docker
   image, pushes it to GHCR and deploys it to your server over SSH. Off until you set it up:
   see [docs/self-host.md](docs/self-host.md), section 10.
+- **Agent sandbox** (optional, `deploy/sandbox/`): before the Agent opens a PR, builds and tests
+  the change in an isolated container and adds the result to the PR; a failing check opens it as
+  a draft. Off unless `SANDBOX_URL` and `SANDBOX_TOKEN` are set. See
+  [docs/self-host.md](docs/self-host.md), section 12.
 - **Renovate** (`.github/workflows/renovate.yml`, rules in `renovate.json`): once a week, opens
   PRs that update npm packages, Docker images and GitHub Actions. Major updates wait until you
   tick them on the "Dependency Dashboard" issue. Off until you add the repository secret
