@@ -1,6 +1,7 @@
 import { generateText, Output } from "ai";
 import { openai } from "../../lib/ai";
 import { z } from "zod";
+import { aiTelemetry } from "@/lib/telemetry";
 
 export type ClarifyInput = {
   title: string;
@@ -20,6 +21,7 @@ export async function runClarificationAgent(input: ClarifyInput): Promise<Clarif
 
   const { output } = await generateText({
     model: openai("gpt-4o-mini"),
+    experimental_telemetry: aiTelemetry("clarification-agent"),
     output: Output.object({
       schema: z.object({
         reply: z.string().describe(

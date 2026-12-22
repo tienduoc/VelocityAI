@@ -2,6 +2,7 @@ import { generatePrdMarkdown, type PrdDraft } from "@repo/services/shipflow/agen
 import { generateText, Output } from "ai";
 import { openai } from "../../lib/ai";
 import { z } from "zod";
+import { aiTelemetry } from "@/lib/telemetry";
 
 export function generatePrdFromDraft(draft: PrdDraft) {
   return generatePrdMarkdown(draft);
@@ -79,6 +80,7 @@ export async function generatePrd(
 
   const { output } = await generateText({
     model: openai("gpt-4o-mini"),
+    experimental_telemetry: aiTelemetry("prd-generator"),
     output: Output.object({
       schema: prdGenerationSchema,
     }),
@@ -108,6 +110,7 @@ export type EditPrdInput = {
 export async function editPrdWithAI(input: EditPrdInput): Promise<PrdContent & { rawMarkdown: string }> {
   const { output } = await generateText({
     model: openai("gpt-4o-mini"),
+    experimental_telemetry: aiTelemetry("prd-edit"),
     output: Output.object({
       schema: prdSchema,
     }),

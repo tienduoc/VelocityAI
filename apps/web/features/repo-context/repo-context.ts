@@ -10,6 +10,7 @@ import { filePriority, isIndexableSourcePath } from "@repo/services/shipflow/rep
 
 import { getGithubApp } from "@/lib/github/app";
 import { repoIsEmpty } from "@/features/github/server/repo-empty";
+import { aiTelemetry } from "@/lib/telemetry";
 
 const MAX_TREE_PATHS = 1500;
 const MAX_FILES_TO_SUMMARIZE = 24;
@@ -125,6 +126,7 @@ export async function buildRepoContext(repositoryId: string): Promise<RepoContex
 
   const { output } = await generateText({
     model: openai(process.env.OPENAI_MODEL ?? "gpt-4o-mini"),
+    experimental_telemetry: aiTelemetry("repo-context"),
     output: Output.object({
       schema: summarySchema,
     }),

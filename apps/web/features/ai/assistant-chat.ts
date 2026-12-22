@@ -2,6 +2,7 @@ import "server-only";
 
 import { openai } from "../../lib/ai";
 import { generateText, type ModelMessage } from "ai";
+import { aiTelemetry } from "@/lib/telemetry";
 
 export type AssistantChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -69,6 +70,7 @@ export async function runAssistantChat(
 
   const { text } = await generateText({
     model: openai(process.env.OPENAI_MODEL ?? "gpt-4o-mini"),
+    experimental_telemetry: aiTelemetry("assistant-chat"),
     messages,
   });
 

@@ -2,6 +2,7 @@ export { reviewImplementationAgainstCriteria } from "@repo/services/shipflow/age
 import { generateText, Output } from 'ai';
 import { openai } from '../../lib/ai';
 import { z } from 'zod';
+import { aiTelemetry, recordScore, withAiTrace } from '@/lib/telemetry';
 import {
   clampScore,
   scoreFromCriteria,
@@ -39,9 +40,26 @@ const findingSchema = z.object({
     .describe('The concrete change to make to fix this. Empty string for positive findings.'),
 });
 
+/**
+ * Reviews a PR with the model. When Langfuse tracing is on, the review is one
+ * trace and its compliance score (0-100) is sent as the score "pr-compliance".
+ */
 export async function reviewPullRequestAgainstPrd(
   input: ReviewInput,
 ): Promise<PullRequestReviewResult> {
+  return withAiTrace('qa-review', async ({ traceId }) => {
+    const result = await runReview(input);
+    await recordScore({
+      traceId,
+      name: 'pr-compliance',
+      value: result.complianceScore,
+      comment: result.status,
+    });
+    return result;
+  });
+}
+
+async function runReview(input: ReviewInput): Promise<PullRequestReviewResult> {
   const { repoFullName, pullRequestTitle, prdTitle, acceptanceCriteria, files, commits } = input;
 
   const hasPrd = !!(prdTitle && acceptanceCriteria?.length);
@@ -87,6 +105,10 @@ ${diffText}`;
 
   const { output } = await generateText({
     model: openai(process.env.OPENAI_MODEL ?? 'gpt-4o-mini'),
+    experimental_telemetry: aiTelemetry('qa-review', {
+      repo: repoFullName,
+      hasPrd,
+    }),
     output: Output.object({
       schema: z.object({
         status: z.enum(['passed', 'changes_requested']),

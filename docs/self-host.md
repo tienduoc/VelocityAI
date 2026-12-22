@@ -345,3 +345,30 @@ service) để mỗi lần gộp không triển khai ra hai nơi.
 - Image khoảng 2,5 GB. Lúc chuyển bản, máy chủ cần đủ chỗ cho cả bản cũ và bản mới; sau khi bản
   mới chạy, script xóa image cũ.
 - Lần build đầu trên GitHub mất khoảng 10 phút; các lần sau nhanh hơn nhờ cache.
+
+## 11. Theo dõi lần gọi AI bằng Langfuse (tuỳ chọn)
+
+Velocity có thể gửi mỗi lần gọi AI (PRD, task, làm rõ, review PR, Agent, trợ lý) sang
+[Langfuse](https://langfuse.com): prompt, kết quả, model, số token và chi phí. Mỗi lần review PR
+còn gửi điểm `pr-compliance` (0 đến 100), nên bạn xem được điểm review thay đổi thế nào theo
+thời gian và theo prompt.
+
+Mặc định tắt. Chỉ bật khi đặt đủ ba biến trong `deploy/.env`:
+
+| Biến | Ý nghĩa |
+| --- | --- |
+| `LANGFUSE_PUBLIC_KEY` | Public key của project trong Langfuse (`pk-lf-...`) |
+| `LANGFUSE_SECRET_KEY` | Secret key (`sk-lf-...`) |
+| `LANGFUSE_BASE_URL` | Địa chỉ Langfuse, ví dụ `https://langfuse.example.com` |
+
+Thiếu một trong ba biến thì app không gửi gì đi và chạy như cũ. Khi bật, log của app có dòng
+`[langfuse] tracing AI calls to ...` lúc khởi động.
+
+**Tự chạy Langfuse.** Langfuse cần Postgres, ClickHouse, Redis và một kho file kiểu S3, nên nó
+không nằm chung `deploy/docker-compose.yml` của Velocity. Làm theo hướng dẫn Docker Compose
+chính thức của Langfuse trên một máy (hoặc cùng máy, cổng khác), tạo project, lấy hai key rồi
+điền ba biến trên và chạy lại `docker compose up -d app`.
+
+**Lưu ý.** Prompt gửi đi có PRD và code trong repo của bạn. Dùng Langfuse bạn tự chạy, hoặc
+chấp nhận việc dữ liệu đó nằm trên Langfuse Cloud. Lần chạy Agent cũng được ghi, kể cả khi
+người dùng dùng key AI của riêng họ.

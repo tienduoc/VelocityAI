@@ -638,6 +638,9 @@ SKIP_ENV_VALIDATION=                             # set to 1 for Docker builds
 # ── AI (OpenAI via Vercel AI SDK) ─────────────────────
 OPENAI_API_KEY=replace-me
 OPENAI_MODEL=gpt-4o-mini
+LANGFUSE_PUBLIC_KEY=                             # optional; trace AI calls in Langfuse
+LANGFUSE_SECRET_KEY=                             # (off unless all three are set,
+LANGFUSE_BASE_URL=                               #  see docs/self-host.md, section 11)
 
 # ── Inngest (durable workflows) ───────────────────────
 INNGEST_EVENT_KEY=replace-me
