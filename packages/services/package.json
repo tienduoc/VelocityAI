@@ -4,6 +4,7 @@
   "private": true,
   "exports": {
     "./shipflow/agents": "./shipflow/agents.ts",
+    "./shipflow/code-chunks": "./shipflow/code-chunks.ts",
     "./shipflow/code-review": "./shipflow/code-review.ts",
     "./shipflow/demo": "./shipflow/demo.ts",
     "./shipflow/github": "./shipflow/github.ts",

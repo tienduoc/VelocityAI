@@ -19,7 +19,9 @@ import {
   pgTable,
   text,
   timestamp,
+  index,
   uniqueIndex,
+  vector,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
@@ -454,6 +456,38 @@ export const repoContexts = pgTable("repo_context", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// Embedding size of the default model (OpenAI text-embedding-3-small). Another
+// model must return vectors of this size, or the column has to change.
+export const CODE_EMBEDDING_DIMENSIONS = 1536;
+
+// Semantic code search (needs the pgvector extension). One row per window of
+// lines of an indexed source file, with its embedding. Rebuilt per file when
+// the file's git blob changes; only filled when CODE_SEARCH_ENABLED=true.
+export const codeChunks = pgTable(
+  "code_chunk",
+  {
+    id: text("id").primaryKey().$defaultFn(randomUUID),
+    repositoryId: text("repository_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    // Git blob sha of the file the chunk came from; unchanged blobs are skipped.
+    blobSha: text("blob_sha").notNull(),
+    startLine: integer("start_line").notNull(),
+    endLine: integer("end_line").notNull(),
+    content: text("content").notNull(),
+    embedding: vector("embedding", { dimensions: CODE_EMBEDDING_DIMENSIONS }).notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    index("code_chunk_repository_path_idx").on(table.repositoryId, table.path),
+    index("code_chunk_embedding_idx").using("hnsw", table.embedding.op("vector_cosine_ops")),
+  ],
+);
 
 // Agent (BYOK) providers users can bring their own API key for.
 export const AGENT_PROVIDERS = ["openai", "anthropic", "google"] as const;

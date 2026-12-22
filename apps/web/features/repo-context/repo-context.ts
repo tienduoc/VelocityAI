@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { Octokit } from "octokit";
+
 import { openai } from "@/lib/ai";
 import { generateText, Output } from "ai";
 import { z } from "zod";
@@ -11,6 +13,12 @@ import { filePriority, isIndexableSourcePath } from "@repo/services/shipflow/rep
 import { getGithubApp } from "@/lib/github/app";
 import { repoIsEmpty } from "@/features/github/server/repo-empty";
 import { aiTelemetry } from "@/lib/telemetry";
+import {
+  hasCodeIndex,
+  indexRepositoryCode,
+  isCodeSearchEnabled,
+  type IndexableBlob,
+} from "@/features/code-search/code-search";
 
 const MAX_TREE_PATHS = 1500;
 const MAX_FILES_TO_SUMMARIZE = 24;
@@ -80,19 +88,7 @@ export async function buildRepoContext(repositoryId: string): Promise<RepoContex
   const headSha = branch.commit.sha;
   const treeSha = branch.commit.commit.tree.sha;
 
-  const { data: treeData } = await octokit.rest.git.getTree({
-    owner,
-    repo: name,
-    tree_sha: treeSha,
-    recursive: "true",
-  });
-
-  const sourceBlobs = treeData.tree.filter(
-    (node): node is typeof node & { path: string } =>
-      node.type === "blob" &&
-      typeof node.path === "string" &&
-      isIndexableSourcePath(node.path, node.size),
-  );
+  const sourceBlobs = await listSourceBlobs(octokit, owner, name, treeSha);
   const allPaths = sourceBlobs.map((b) => b.path);
   const tree = allPaths.slice(0, MAX_TREE_PATHS);
 
@@ -162,6 +158,8 @@ ${filesBlock}`,
     .insert(repoContexts)
     .values({ id: crypto.randomUUID(), repositoryId, ...values })
     .onConflictDoUpdate({ target: repoContexts.repositoryId, set: values });
+
+  startCodeIndex({ repositoryId, organizationId: repo.organizationId, octokit, owner, name, blobs: sourceBlobs });
 
   return {
     overview: output.overview,
@@ -250,7 +248,14 @@ export async function refreshRepoContextIfStale(repositoryId: string): Promise<v
       branch: repo.defaultBranch,
     });
 
-    if (existing && existing.lastSha === branch.commit.sha) return; // up to date
+    if (existing && existing.lastSha === branch.commit.sha) {
+      // Up to date. Code search may have been turned on after the last build.
+      if (isCodeSearchEnabled() && !(await hasCodeIndex(repositoryId))) {
+        const blobs = await listSourceBlobs(octokit, owner, name, branch.commit.commit.tree.sha);
+        startCodeIndex({ repositoryId, organizationId: repo.organizationId, octokit, owner, name, blobs });
+      }
+      return;
+    }
     await buildRepoContext(repositoryId);
   } catch {
     // Context refresh is best-effort — never block the caller (e.g. a webhook).
@@ -272,3 +277,51 @@ ${summaryLines}
 File tree:
 ${context.tree.join("\n")}`;
 }
+
+type InstallationOctokit = Octokit;
+
+/** Source files of a tree (recursive), filtered like the repo summary. */
+async function listSourceBlobs(octokit: InstallationOctokit, owner: string, repo: string, treeSha: string) {
+  const { data: treeData } = await octokit.rest.git.getTree({
+    owner,
+    repo,
+    tree_sha: treeSha,
+    recursive: "true",
+  });
+  return treeData.tree.filter(
+    (node): node is typeof node & { path: string; sha: string } =>
+      node.type === "blob" &&
+      typeof node.path === "string" &&
+      typeof node.sha === "string" &&
+      isIndexableSourcePath(node.path, node.size),
+  );
+}
+
+/**
+ * Refreshes the semantic code index in the background when code search is on.
+ * It never delays or fails the caller; problems are only logged.
+ */
+function startCodeIndex(input: {
+  repositoryId: string;
+  organizationId: string;
+  octokit: InstallationOctokit;
+  owner: string;
+  name: string;
+  blobs: Array<{ path: string; sha: string; size?: number }>;
+}): void {
+  if (!isCodeSearchEnabled()) return;
+  const { octokit, owner, name } = input;
+  const blobs: IndexableBlob[] = input.blobs.map((b) => ({ path: b.path, sha: b.sha, size: b.size }));
+  void indexRepositoryCode({
+    repositoryId: input.repositoryId,
+    organizationId: input.organizationId,
+    blobs,
+    readBlob: async (blob) => {
+      const { data } = await octokit.rest.git.getBlob({ owner, repo: name, file_sha: blob.sha });
+      return Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8");
+    },
+  })
+    .then((result) => console.log(`[code-search] indexed ${owner}/${name}`, result))
+    .catch((error) => console.error(`[code-search] indexing ${owner}/${name} failed`, error));
+}
+

@@ -77,7 +77,10 @@ services:
         condition: service_healthy
 
   postgres:
-    image: postgres:17-alpine
+    # Postgres 17 with the pgvector extension (semantic code search). Moving an
+    # existing database here from postgres:17-alpine needs a REINDEX: see
+    # docs/self-host.md, section 13.
+    image: pgvector/pgvector:1.0.0-pg17
     restart: unless-stopped
     environment:
       POSTGRES_USER: velocity

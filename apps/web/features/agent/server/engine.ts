@@ -14,6 +14,8 @@ import type { AgentProvider } from "@repo/database/schema";
 
 import { formatContextForPrompt, type RepoContext } from "@/features/repo-context/repo-context";
 
+import { formatCodeHitsForPrompt, type CodeSearchHit } from "@repo/services/shipflow/code-chunks";
+
 import { agentPlanSchema, type AgentPlan } from "../plan-schema";
 import { aiTelemetry } from "@/lib/telemetry";
 
@@ -78,6 +80,11 @@ export type AgentRunInput = {
   linkedPr?: { number: number; title: string; body: string | null; url: string } | null;
   /** Earlier turns of this Agent conversation, oldest first. */
   history?: Array<{ role: "user" | "assistant"; content: string }>;
+  /**
+   * Code that semantic search (pgvector) found closest to the request, when
+   * code search is on. Lets the agent see real code beyond the summarized files.
+   */
+  relevantCode?: CodeSearchHit[] | null;
 };
 
 const SYSTEM_PROMPT = `You are a senior engineer working in an EXISTING repository, with a PRD and its task breakdown as your primary mission — but you are a full conversational agent, not a code vending machine.
@@ -141,6 +148,11 @@ function buildRequest(input: AgentRunInput): {
         .join("\n\n")}\n`
     : "";
 
+  const relevantCodeText = input.relevantCode?.length ? formatCodeHitsForPrompt(input.relevantCode) : "";
+  const relevantCodeBlock = relevantCodeText
+    ? `\nCode in the repo that looks most related to the request (found by semantic search; it may be incomplete, so check the file tree before assuming something is missing):\n${relevantCodeText}\n`
+    : "";
+
   return {
     system: SYSTEM_PROMPT,
     messages: [
@@ -148,7 +160,7 @@ function buildRequest(input: AgentRunInput): {
       {
         role: "user" as const,
         content: `${formatContextForPrompt(input.context)}
-${prdBlock}${tasksBlock}${linkedPrBlock}${priorChangesBlock}
+${prdBlock}${tasksBlock}${linkedPrBlock}${priorChangesBlock}${relevantCodeBlock}
 Request: ${input.prompt}`,
       },
     ],
